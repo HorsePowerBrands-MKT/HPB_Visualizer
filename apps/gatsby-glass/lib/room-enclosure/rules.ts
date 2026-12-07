@@ -23,6 +23,7 @@ import type {
   RoomEnclosureExistingCondition,
   RoomEnclosurePayload,
   RoomEnclosureMode,
+  RoomEnclosureDoorPlacement,
 } from './types';
 import { APPROVED_METAL_FINISHES, METAL_FINISH_INSPIRATION_MAPPING } from '../metal-finishes';
 
@@ -40,6 +41,12 @@ export const APPROVED_ROOM_ENCLOSURE_APPLICATIONS: readonly RoomEnclosureApplica
 ];
 /** Shared with the Glass Railing module (see `lib/metal-finishes.ts`). */
 export const APPROVED_ROOM_ENCLOSURE_FINISHES: readonly RoomEnclosureFinish[] = APPROVED_METAL_FINISHES;
+
+export const APPROVED_ROOM_ENCLOSURE_DOOR_PLACEMENTS: readonly RoomEnclosureDoorPlacement[] = [
+  'left',
+  'center',
+  'right',
+];
 
 // ---------------------------------------------------------------------------
 // Unsupported enclosure types (never rendered, on either path)
@@ -154,10 +161,12 @@ export const STYLE_RULES: Record<RoomEnclosureStyle, StyleRuleSet> = {
       '- Every fixed glass panel sits inside a slim metal frame in the selected finish (one continuous perimeter frame along the floor, the head and both side jambs, with a vertical mullion at every panel joint and corner), AND thin flat metal grid bars in the same finish divide each panel into a regular grid of rectangular panes: the steel-window / divided-lite look.',
       '- ONE GRID across the whole enclosure: every panel and the door use the same pattern. The horizontal bars sit at the same heights on every panel and on the door, so each horizontal grid line runs straight and level across the entire enclosure; vertical bars are evenly spaced within each panel.',
       '- The door has its own matching frame on all four sides and carries the same grid as the fixed panels; it reads as part of the same system.',
+      '- DOOR GRID CLOSURE: the horizontal grid bars on the door leaf terminate at the door top and bottom frame rails with the same bar thickness as the field panels — the vertical grid lines continue through the door; never leave an open "U" or missing grid segment at the sill or head of the door.',
       '- TRANSOM: where a fixed glass panel sits above the door, a horizontal frame member runs across the head of the door and the transom carries the same grid.',
     ],
     forbidden: [
       '- HARD LOCK: if any panel or the door is missing its grid, if the grid differs from panel to panel, or if the horizontal bars do not line up across the enclosure, the render FAILS.',
+      '- HARD LOCK: a door field with vertical grid bars only, or missing top/bottom grid segments at the door sill or head (an open grid at the door), FAILS.',
       '- HARD LOCK: the grid is straight, flat metal bars forming rectangles only, in the selected finish. Diamond, arched, curved or colonial patterns, wood or white bars, or bars that look stuck onto one face of the glass make the render FAIL.',
       '- HARD LOCK: heavy commercial storefront framing, wood, painted or vinyl frames FAIL. The glass between the bars is clear, never frosted, reeded or tinted.',
     ],
@@ -168,14 +177,27 @@ export const STYLE_RULES: Record<RoomEnclosureStyle, StyleRuleSet> = {
       '  • The room behind stays clearly visible through the panes; the bars read as a crisp graphic pattern, not a wall.',
     ],
     door: [
-      '- DOOR (grid): a glass door in a matching slim metal frame carrying the same grid as the fixed panels, hung on two or three hinges in the selected finish set into its hinge-side stile, with a lever or vertical pull handle in the selected finish on the opposite stile. No barn-door track, no wood door, no French-door pair unless the opening is wider than about 8 feet.',
+      '- DOOR (grid): a glass door in a matching slim metal frame carrying the same grid as the fixed panels, hung on two or three hinges in the selected finish set into its hinge-side stile, with a lever or vertical pull handle in the selected finish on the opposite stile. Horizontal grid bars must meet the door top and bottom rails; vertical bars run full height through the door leaf. No barn-door track, no wood door, no French-door pair unless the opening is wider than about 8 feet.',
     ],
   },
 };
 
+/** Consumer-selected door position along the primary glass wall (overrides “most logical” when set). */
+export const DOOR_PLACEMENT_RULES: Record<RoomEnclosureDoorPlacement, readonly string[]> = {
+  left: [
+    '- DOOR PLACEMENT (consumer selected LEFT): place the single operable door on the LEFT third of the primary glass wall facing the natural approach — hinges on the left jamb, handle on the right edge of the door. Do not default the door to the right side of the run.',
+  ],
+  center: [
+    '- DOOR PLACEMENT (consumer selected CENTER): place the single operable door centered on the primary glass wall, with fixed panels split evenly on each side when the opening allows.',
+  ],
+  right: [
+    '- DOOR PLACEMENT (consumer selected RIGHT): place the single operable door on the RIGHT third of the primary glass wall facing the natural approach — hinges on the right jamb, handle on the left edge of the door.',
+  ],
+};
+
 /** The operable door every enclosure needs, independent of style. */
 export const DOOR_RULES: readonly string[] = [
-  '- Include EXACTLY ONE operable glass door (a pair of doors only when the opening is wider than about 8 feet), placed at the most logical pedestrian approach into the enclosed space and aligned with the existing circulation path. The door must read visually as operable (hinges and handle visible) and distinct from the fixed panels.',
+  '- Include EXACTLY ONE operable glass door (a pair of doors only when the opening is wider than about 8 feet). When the ENCLOSURE_SPECIFICATION names a door placement (left / center / right), obey it on the primary glass wall. Otherwise place the door at the most logical pedestrian approach into the enclosed space and aligned with the existing circulation path. The door must read visually as operable (hinges and handle visible) and distinct from the fixed panels.',
   '- The door is a swinging door: hinged or pivot. Never a sliding, bypass, barn, pocket, folding or accordion door.',
   '- HINGE SIDE vs HANDLE SIDE: ALL hinges (or the pivot pair) sit on ONE vertical edge of the door, the hinge edge. The handle sits on the OPPOSITE vertical edge, the latch edge. Nothing else is on the latch edge: no hinge, clamp, patch fitting or pivot at its top or bottom. Hinges on both sides of the door, or a hinge on the same side as the handle, is a FAILED render.',
   '- DOOR SIZE: a real walk-through door about 36 inches wide (never narrower than about 30 inches), the same width as the doors elsewhere in input_1. It is as tall as the glass beside it (full height), or about 7 to 8 feet tall with a fixed glass transom above it when the ceiling is taller or sloped. Judge its size against the furniture, doorways and people-scale objects in the photo: an adult must obviously fit through it.',
@@ -215,6 +237,16 @@ export const BACKGROUND_GLASS_PRESERVATION_RULES: readonly string[] = [
   '- Every OTHER window, glass door, mirror, shower enclosure, railing or piece of metalwork in input_1 — in the background, through a doorway, in a reflection — is NOT the target. Keep each one exactly as in input_1: same material, color, finish, style and position. Never recolor it to the selected finish, never reframe it, never remove or extend it.',
 ];
 
+/**
+ * Glass-only edit: never reconfigure architecture beyond traced spans or the
+ * single inferred opening.
+ */
+export const GLASS_ONLY_ARCHITECTURE_RULES: readonly string[] = [
+  '- GLASS ONLY: this edit installs clear glass enclosure hardware on the indicated opening(s) only. Never remove or add drywall, columns, millwork, trim packages or new rooms beyond what the placement rules describe.',
+  '- Never add glass panels, walls or doors that are not accounted for by the drawn opening span(s), the room-footprint path, or the single inferred opening when placement is inferred.',
+  '- When two independent opening spans are drawn, the secondary span is FIXED glass only (no second door) unless the specification explicitly allows otherwise; EXACTLY ONE door total on the primary span where door placement applies.',
+];
+
 /** Existing-condition rules (automatic from the photo). */
 export const EXISTING_CONDITION_RULES: Record<RoomEnclosureExistingCondition, readonly string[]> = {
   open_opening: [
@@ -235,12 +267,18 @@ export const EXISTING_CONDITION_RULES: Record<RoomEnclosureExistingCondition, re
 };
 
 /**
- * Existing conditions with nothing in the photo to anchor the glass to. The
- * wizard requires a drawn placement path for these; for every other
- * condition the path is optional and overrides the inferred opening.
+ * Existing conditions that mandate a drawn placement path unless the consumer
+ * chooses automatic (inferred) placement. Unknown condition (`null`, validation
+ * pending) does not require a path.
  */
-export const requiresPlacementPath = (condition: RoomEnclosureExistingCondition | null): boolean =>
-  condition === null || condition === 'open_floor' || condition === 'none';
+export const requiresPlacementPath = (
+  condition: RoomEnclosureExistingCondition | null,
+  skipTap = false
+): boolean => {
+  if (skipTap) return false;
+  if (condition === null) return false;
+  return condition === 'open_floor' || condition === 'none';
+};
 
 /**
  * Rendered when the consumer drew a floor path on their photo. The path is
@@ -250,19 +288,30 @@ export const requiresPlacementPath = (condition: RoomEnclosureExistingCondition 
  * (`describePlacementCorners`), so placement does not depend on the image alone.
  */
 export const PLACEMENT_PATH_RULES: readonly string[] = [
-  "- A black-and-white reference copy of input_1 follows with a BRIGHT MAGENTA PATH drawn on the floor: one or more connected straight segments with a dot at every corner. The path is the customer's instruction for WHERE the glass walls stand. Each segment is ONE straight full-height glass wall: its bottom edge runs exactly along that segment, at the same position and in the same perspective as in input_1, and the panels rise vertically from it to the ceiling (or the stair underside).",
-  '- EXACT POSITION: each corner dot is the exact point where the glass meets the floor. The bottom edge of the glass touches the floor exactly at the dots, so the enclosure is exactly as wide and as deep as the path. Do NOT push the glass back toward the far wall, into the plane of a window or behind furniture, and do NOT pull it toward the camera. Where a window or door sits on the wall beyond the path, the glass stands in front of it, on the path, and the window stays fully visible behind the glass.',
-  '- Where two segments meet, the glass walls meet at a corner: a polished glass-to-glass corner joint for frameless, a slim corner post for framed and grid. The floor area between the path and the existing walls becomes the new enclosed room; everything outside it stays open.',
-  '- The path overrides any opening you would otherwise infer: do not move the glass to a nearby doorway, alcove edge or wall if the path is elsewhere, and do not add walls the path does not show or drop walls it does.',
-  '- TRACED OUTLINES: if a segment runs up a wall, up a column or along the underside of a stair instead of across the floor, the customer traced the EDGE of the glass, not another wall. Treat the segments on the floor as the base of the glass and the traced segments as where its side and top edges stop. A traced segment never becomes an extra glass wall.',
-  '- Where an end of the path is within about a foot of a wall, column or the stair, close that gap with glass. Where an end stops in open floor, that is where the glass ends: a clean polished edge (frameless) or a slim end jamb (framed and grid), never a half-height or stub panel.',
-  '- Put the door on one of the segments at the natural approach to the new room.',
-  '- The magenta path is an instruction only. The output contains NO magenta, pink or purple line, dot or outline anywhere — not on the floor, not along the glass edges, not along the stair. The edges of the glass carry only the hardware of the selected style. Nothing else is copied from the reference copy either: it is black-and-white only so it cannot be mistaken for the photo; the output keeps the full color, crop, lighting and framing of input_1, which remains the only canvas.',
+  "- A black-and-white reference copy of input_1 follows with BRIGHT MAGENTA PATH(S) drawn on the floor: straight segment(s) with a dot at every corner. The path(s) are the customer's instruction for WHERE the glass stands.",
+  '- OPENING SPAN MODE (default): each separate magenta segment (exactly two corner dots, not chained into an L or U) is ONE independent full-height glass wall across that doorway or open side only. Do NOT connect separate magenta segments into one perimeter room unless placement_mode is room_footprint.',
+  '- When TWO independent segments appear, install glass on each span only; do NOT add extra walls to close a full room perimeter between unrelated doorways. The secondary span is fixed panels only; EXACTLY ONE door on the primary span per door placement rules.',
+  '- ROOM FOOTPRINT MODE: when placement_mode is room_footprint, one connected magenta path (L or U on the floor) means create the new room along EVERY segment — same as open-floor behavior.',
+  "- Each segment is ONE straight full-height glass wall: its bottom edge runs exactly along that segment, at the same position and in the same perspective as in input_1, and the panels rise vertically from it to the ceiling (or the stair underside).",
+  '- EXACT POSITION: each corner dot is the exact point where the glass meets the floor. The bottom edge of the glass touches the floor exactly at the dots. Do NOT push the glass back toward the far wall or add glass where no segment was drawn.',
+  '- Where two segments meet in room_footprint mode, glass walls meet at a corner. In opening_span mode, segments do not meet — they are separate installs.',
+  '- The path overrides any opening you would otherwise infer: do not move the glass to a nearby doorway if the path is elsewhere, and do not add walls the path does not show.',
+  '- TRACED OUTLINES: if a segment runs along a wall or stair underside, the customer traced the EDGE of the glass, not another wall.',
+  '- Put the door on the primary glass span per DOOR PLACEMENT rules (consumer selection or natural approach).',
+  '- The magenta path is an instruction only. The output contains NO magenta, pink or purple line, dot or outline anywhere.',
+];
+
+export const PLACEMENT_OPENING_SPAN_RULES: readonly string[] = [
+  '- OPENING SPAN PLACEMENT: each drawn opening is two taps across the open side of a doorway or arch — not a tour around the whole room.',
+];
+
+export const PLACEMENT_ROOM_FOOTPRINT_RULES: readonly string[] = [
+  '- ROOM FOOTPRINT PLACEMENT: the connected path outlines the full glass perimeter on open floor (typically an L or U under stairs). Build a wall on every segment.',
 ];
 
 /** Description sent with the marked-up reference copy (see `ReferenceImage.description`). */
 export const PLACEMENT_REFERENCE_DESCRIPTION =
-  'REFERENCE — CUSTOMER PLACEMENT PATH (NOT A CANVAS). The next image is a black-and-white copy of input_1 with a bright magenta path drawn on the floor by the customer: one or more connected straight segments with a dot at each corner. It shows WHERE the new glass walls stand: each segment is one full-height glass wall whose bottom edge touches the floor exactly along that segment, and walls meet at a glass corner where segments meet. Use this image for placement only. Do NOT reproduce the magenta path, its dots or any pink or purple line in the output, and do not copy anything else from it (it is black-and-white on purpose); input_1, in full color, is the only canvas to edit.';
+  'REFERENCE — CUSTOMER PLACEMENT PATH (NOT A CANVAS). The next image is a black-and-white copy of input_1 with bright magenta path(s) on the floor: each straight segment (two dots) is one full-height glass wall; separate segments are independent openings unless they form one connected L/U footprint. Use this image for placement only. Do NOT reproduce magenta marks in the output; input_1 in full color is the only canvas to edit.';
 
 /**
  * The drawn corners in words, as percentages of the photo, so the model has
@@ -270,14 +319,34 @@ export const PLACEMENT_REFERENCE_DESCRIPTION =
  * normalized 0..1 (see `RoomEnclosurePlacementPoint`). Returns '' when there
  * is no usable path.
  */
-export function describePlacementCorners(points: readonly { x: number; y: number }[] | null | undefined): string {
-  if (!points || points.length < 2) return '';
+function describeSinglePath(
+  label: string,
+  points: readonly { x: number; y: number }[]
+): string {
+  if (points.length < 2) return '';
   const pct = (n: number) => Math.round(Math.min(1, Math.max(0, n)) * 100);
   const segments = points.length - 1;
   const corners = points
-    .map((p, i) => `corner ${i + 1} at ${pct(p.x)}% from the left edge and ${pct(p.y)}% down from the top edge of input_1`)
+    .map(
+      (p, i) =>
+        `corner ${i + 1} at ${pct(p.x)}% from the left edge and ${pct(p.y)}% down from the top edge of input_1`
+    )
     .join('; ');
-  return `${segments} ${segments === 1 ? 'segment' : 'segments'} through ${points.length} corners, in order: ${corners}. Segment n runs from corner n to corner n+1.`;
+  return `${label}: ${segments} ${segments === 1 ? 'segment' : 'segments'} through ${points.length} corners, in order: ${corners}. Segment n runs from corner n to corner n+1.`;
+}
+
+/** One path or multiple independent opening spans. */
+export function describePlacementCorners(
+  paths: readonly { points: readonly { x: number; y: number }[] }[] | { x: number; y: number }[] | null | undefined
+): string {
+  if (!paths) return '';
+  if (Array.isArray(paths) && paths.length > 0 && 'x' in (paths[0] as { x: number })) {
+    return describeSinglePath('Opening', paths as { x: number; y: number }[]);
+  }
+  const labeled = (paths as { points: readonly { x: number; y: number }[] }[])
+    .map((path, i) => describeSinglePath(`Opening ${String.fromCharCode(65 + i)}`, path.points))
+    .filter(Boolean);
+  return labeled.join(' ');
 }
 
 /** Application placement rules. */
@@ -347,7 +416,7 @@ export const UNSUPPORTED_TYPE_RULES: readonly string[] = [
 // ---------------------------------------------------------------------------
 
 export interface RoomEnclosureRuleIssue {
-  field: 'mode' | 'application' | 'style' | 'finish';
+  field: 'mode' | 'application' | 'style' | 'finish' | 'door_placement';
   message: string;
 }
 
@@ -386,6 +455,15 @@ export function validateRoomEnclosureSelections(payload: RoomEnclosurePayload): 
     if (requireAll) issues.push({ field: 'finish', message: 'Finish is required' });
   } else if (!isOneOf(payload.finish, APPROVED_ROOM_ENCLOSURE_FINISHES)) {
     issues.push({ field: 'finish', message: `Unsupported finish "${String(payload.finish)}"` });
+  }
+
+  if (payload.door_placement === null) {
+    if (requireAll) issues.push({ field: 'door_placement', message: 'Door placement is required' });
+  } else if (!isOneOf(payload.door_placement, APPROVED_ROOM_ENCLOSURE_DOOR_PLACEMENTS)) {
+    issues.push({
+      field: 'door_placement',
+      message: `Unsupported door placement "${String(payload.door_placement)}"`,
+    });
   }
 
   return issues;

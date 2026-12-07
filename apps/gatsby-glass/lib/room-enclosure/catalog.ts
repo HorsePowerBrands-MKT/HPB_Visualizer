@@ -14,6 +14,7 @@ import type {
   RoomEnclosureApplication,
   RoomEnclosureStyle,
   RoomEnclosureFinish,
+  RoomEnclosureDoorPlacement,
 } from './types';
 import { metalFinishes, metalFinishSwatches, METAL_FINISH_ORDER } from '../metal-finishes';
 
@@ -29,7 +30,7 @@ export interface RoomEnclosureCatalogEntry {
   image?: string;
 }
 
-export const ROOM_ENCLOSURE_CATALOG_VERSION = '2026.11.1';
+export const ROOM_ENCLOSURE_CATALOG_VERSION = '2026.12.1';
 
 export const roomEnclosureApplications: Record<RoomEnclosureApplication, RoomEnclosureCatalogEntry> =
   {
@@ -122,6 +123,38 @@ export const ROOM_ENCLOSURE_APPLICATION_ORDER: RoomEnclosureApplication[] = [
 ];
 export const ROOM_ENCLOSURE_STYLE_ORDER: RoomEnclosureStyle[] = ['frameless', 'framed', 'grid'];
 export const ROOM_ENCLOSURE_FINISH_ORDER: RoomEnclosureFinish[] = [...METAL_FINISH_ORDER];
+
+export const roomEnclosureDoorPlacements: Record<RoomEnclosureDoorPlacement, RoomEnclosureCatalogEntry> = {
+  left: {
+    name: 'Left',
+    description: 'Door on the left third of the glass wall',
+    details:
+      'The swinging glass door sits toward the left end of the primary glass run (as you face the enclosure), with fixed panels to the right.',
+    promptDescriptor:
+      'door positioned on the LEFT third of the primary glass wall (hinge on the left jamb when facing the enclosure from the adjoining room)',
+  },
+  center: {
+    name: 'Center',
+    description: 'Door centered on the glass wall',
+    details: 'The door is centered on the main glass run with equal fixed panels on each side when the opening allows.',
+    promptDescriptor:
+      'door CENTERED on the primary glass wall (hinges on whichever jamb centers the walk-through opening)',
+  },
+  right: {
+    name: 'Right',
+    description: 'Door on the right third of the glass wall',
+    details:
+      'The swinging glass door sits toward the right end of the primary glass run (as you face the enclosure), with fixed panels to the left.',
+    promptDescriptor:
+      'door positioned on the RIGHT third of the primary glass wall (hinge on the right jamb when facing the enclosure from the adjoining room)',
+  },
+};
+
+export const ROOM_ENCLOSURE_DOOR_PLACEMENT_ORDER: RoomEnclosureDoorPlacement[] = [
+  'left',
+  'center',
+  'right',
+];
 
 export const ROOM_ENCLOSURE_CATALOG = {
   applications: roomEnclosureApplications,

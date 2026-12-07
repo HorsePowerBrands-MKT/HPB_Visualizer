@@ -26,6 +26,10 @@ import {
   BACKGROUND_GLASS_PRESERVATION_RULES,
   EXISTING_CONDITION_RULES,
   PLACEMENT_PATH_RULES,
+  PLACEMENT_OPENING_SPAN_RULES,
+  PLACEMENT_ROOM_FOOTPRINT_RULES,
+  GLASS_ONLY_ARCHITECTURE_RULES,
+  DOOR_PLACEMENT_RULES,
   APPLICATION_RULES,
   INSPIRATION_STYLE_MAPPING,
   INSPIRATION_FINISH_MAPPING,
@@ -49,7 +53,7 @@ const META = {
 
 export const roomEnclosureVisualizationTemplate: PromptTemplate = {
   id: ROOM_ENCLOSURE_VISUALIZATION_TEMPLATE_ID,
-  version: '1.3.0',
+  version: '1.4.0',
   name: 'Glass Room Enclosure Visualization Prompt',
   type: 'visualization',
   description:
@@ -102,7 +106,7 @@ export const roomEnclosureVisualizationTemplate: PromptTemplate = {
         '  placement: {{placement_name}}',
         '  enclosure_style: {{style_name}}',
         '  finish: {{finish_name}}',
-        '  door: one swinging glass door (hinged or pivot) at the natural entry, same style and finish',
+        '  door: one swinging glass door (hinged or pivot) — {{door_placement_spec}}, same style and finish',
         '  glass: clear, low-iron look, full height floor to ceiling (or to the stair underside), wide panels, uniform height',
         '</ENCLOSURE_SPECIFICATION>',
         '',
@@ -119,6 +123,7 @@ export const roomEnclosureVisualizationTemplate: PromptTemplate = {
         'PRESERVATION:',
         ...PRESERVATION_RULES,
         ...BACKGROUND_GLASS_PRESERVATION_RULES,
+        ...GLASS_ONLY_ARCHITECTURE_RULES,
         '- Output pixel dimensions and aspect ratio must match input_1 exactly.',
         '',
       ],
@@ -219,6 +224,45 @@ export const roomEnclosureVisualizationTemplate: PromptTemplate = {
       content: ['CUSTOMER PLACEMENT PATH (authoritative for location):', ...PLACEMENT_PATH_RULES, ''],
     },
     {
+      id: 'placement_opening_span',
+      type: 'instructions',
+      condition: {
+        operator: 'and',
+        conditions: [
+          { variable: 'placement', operator: 'equals', value: 'drawn' },
+          { variable: 'placement_mode', operator: 'equals', value: 'opening_span' },
+        ],
+      },
+      content: [...PLACEMENT_OPENING_SPAN_RULES, ''],
+    },
+    {
+      id: 'placement_two_openings',
+      type: 'instructions',
+      condition: {
+        operator: 'and',
+        conditions: [
+          { variable: 'placement', operator: 'equals', value: 'drawn' },
+          { variable: 'placement_opening_count', operator: 'equals', value: 2 },
+        ],
+      },
+      content: [
+        '- TWO OPENINGS: install glass on each drawn segment only. EXACTLY ONE door on the primary opening (door placement applies there); the second opening is fixed glass panels only.',
+        '',
+      ],
+    },
+    {
+      id: 'placement_room_footprint',
+      type: 'instructions',
+      condition: {
+        operator: 'and',
+        conditions: [
+          { variable: 'placement', operator: 'equals', value: 'drawn' },
+          { variable: 'placement_mode', operator: 'equals', value: 'room_footprint' },
+        ],
+      },
+      content: [...PLACEMENT_ROOM_FOOTPRINT_RULES, ''],
+    },
+    {
       id: 'placement_corners',
       type: 'instructions',
       condition: {
@@ -304,6 +348,24 @@ export const roomEnclosureVisualizationTemplate: PromptTemplate = {
       type: 'hardware_specifications',
       content: ['DOOR (mandatory for every render):', ...DOOR_RULES],
       children: [
+        {
+          id: 'door_placement_left',
+          type: 'hardware_detail',
+          condition: { variable: 'door_placement', operator: 'equals', value: 'left' },
+          content: [...DOOR_PLACEMENT_RULES.left],
+        },
+        {
+          id: 'door_placement_center',
+          type: 'hardware_detail',
+          condition: { variable: 'door_placement', operator: 'equals', value: 'center' },
+          content: [...DOOR_PLACEMENT_RULES.center],
+        },
+        {
+          id: 'door_placement_right',
+          type: 'hardware_detail',
+          condition: { variable: 'door_placement', operator: 'equals', value: 'right' },
+          content: [...DOOR_PLACEMENT_RULES.right],
+        },
         {
           id: 'door_frameless',
           type: 'hardware_detail',
@@ -407,6 +469,8 @@ export const roomEnclosureVisualizationTemplate: PromptTemplate = {
         '5c. Under-stair: does the top edge of the glass follow the underside of the stair, with the stair itself untouched and no glass on the treads? If not, redo.',
         '6. SCALE: is the hardware slim next to the glass — small clamps about 2 inches across (frameless), or frame profiles and grid bars about 1 to 1.5 inches wide (framed, grid)? If the hardware is thicker than two fingers, redo with slimmer hardware.',
         '6b. Frameless: is there ANY continuous channel, track or metal strip along the floor, ceiling, walls or stair? If yes, remove it and hold the glass with clamps only. Is every transom above the door clamped too? Framed: is there a mullion at every panel joint and a frame around the door? Grid: does every panel AND the door carry the same grid, with the horizontal bars level across the whole enclosure and the room still visible through the panes? If not, redo.',
+        '6c. Grid door only: do the horizontal grid bars on the door meet the top and bottom door frame rails (closed grid at sill and head, no open U)? If the door grid is open at the top or bottom, redo.',
+        '6d. Architecture: was any drywall removed, any extra wall or glass added beyond the traced opening span(s) or inferred single opening? If yes, redo — glass only on the target opening(s).',
         '7. Does the render contain any NOT APPROVED element (a grid on a Framed or Frameless enclosure, decorative or wood grilles, heavy storefront, wood frame, barn-door track, tinted or frosted glass, half-height glass)? If yes, redo.',
         '8. If a customer placement path was provided: does every floor segment have a full-height glass wall standing exactly on it — touching the floor at the corner dots, not set back toward a window or wall — with the walls meeting at a glass corner where segments meet and no walls added or dropped? If not, redo.',
         '9. Is there any magenta, pink or purple line, dot or outline anywhere in the output (on the floor, along the glass edges or along the stair)? If yes, remove it: the output must look like an untouched photo with only the glass enclosure added.',
@@ -419,6 +483,11 @@ export const roomEnclosureVisualizationTemplate: PromptTemplate = {
     { name: 'placement', type: 'string', required: true, default: 'inferred', description: 'drawn | inferred' },
     { name: 'placement_name', type: 'string', required: false, default: 'inferred from the opening in input_1' },
     { name: 'placement_corners', type: 'string', required: false, description: 'Drawn corners in words (drawn only)' },
+    { name: 'placement_mode', type: 'string', required: false, default: 'opening_span' },
+    { name: 'placement_opening_count', type: 'number', required: false },
+    { name: 'door_placement', type: 'string', required: false },
+    { name: 'door_placement_name', type: 'string', required: false },
+    { name: 'door_placement_spec', type: 'string', required: false, default: 'at the natural entry' },
     { name: 'application', type: 'string', required: true },
     { name: 'application_name', type: 'string', required: true },
     { name: 'application_descriptor', type: 'string', required: true },
@@ -552,7 +621,8 @@ export const roomEnclosureValidationTemplate: PromptTemplate = {
         "- 'existing_glass': a glass wall, glass door or glass enclosure already closes the space",
         "- 'open_floor': the area to enclose (wine racks, a desk, a bar, a corner) sits in open floor space with NO walls, header, doorway, alcove or stair that would frame a glass wall — a new wall would have to stand in the open",
         "- 'none': cannot tell",
-        "Prefer 'open_opening' whenever the space has at least two sides and a top edge (an alcove, a nook, an under-stair cavity, a doorway); use 'open_floor' only when nothing frames it.",
+        "Prefer 'open_opening' whenever the space has at least two sides and a top edge (an alcove, a nook, an under-stair cavity, a doorway), including dining rooms and multi-use spaces where one or two clear doorways or archways are visible — even when the room is not a closed box; use 'open_floor' only when nothing frames the area to enclose.",
+        "When one or two clear doorways or archways are visible (e.g. dining room plus a separate entrance), prefer 'open_opening' over 'none' or 'open_floor' so the consumer is not forced to draw a placement path.",
         'detectedApplication — which room type the photo best fits:',
         "- 'wine_room': wine racks, bottles, a wine cellar or wine display are the main subject",
         "- 'under_stair': the space beneath a staircase is the main subject",

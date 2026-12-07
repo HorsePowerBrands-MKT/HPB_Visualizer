@@ -7,6 +7,8 @@ import type {
   RoomEnclosureApplication,
   RoomEnclosureStyle,
   RoomEnclosureFinish,
+  RoomEnclosureDoorPlacement,
+  RoomEnclosurePlacementMode,
   RoomEnclosureHistoryItem,
   RoomEnclosureMode,
 } from '../lib/room-enclosure';
@@ -22,8 +24,10 @@ import {
   formatRoomEnclosureSummary,
   requiresPlacementPath,
   renderPlacementReferenceImage,
-  isPlacementPathComplete,
-  placementWallCount,
+  getCompletedPlacementPaths,
+  isPlacementDrawn,
+  roomEnclosureDoorPlacements,
+  ROOM_ENCLOSURE_DOOR_PLACEMENT_ORDER,
 } from '../lib/room-enclosure';
 import {
   useRoomEnclosureVisualizerState,
@@ -88,7 +92,10 @@ const FROM_PHOTO = '__from_photo__';
 const SPACE_PHOTO_HINT =
   'Take a clear photo of the wine room, under-stair space, office, or room you want to enclose';
 
-const PLACEMENT_HINT = 'Tap the corners on the floor where the glass walls go (or drag for a single wall)';
+const PLACEMENT_HINT =
+  'Tap two corners across each opening (doorway side). Drag works for one wall. Up to two separate openings.';
+const PLACEMENT_FOOTPRINT_HINT =
+  'Outline the room on the floor: tap corners for each glass wall (L or U shapes), or drag the first wall';
 
 /** "We detected ___ in your photo." Spelled out per room type so the article reads right. */
 const DETECTED_ROOM_PHRASE: Record<RoomEnclosureApplication, string> = {
@@ -223,7 +230,9 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
       setResultStorageUrl(null);
       setShowResult(false);
       // A placement path belongs to one photo; a new photo starts clean.
+      updateFormField('placement_openings', []);
       updateFormField('placement_path', null);
+      updateFormField('placement_skip_tap', false);
       // Hidden image interpretation that feeds the backend placement rules.
       // Never shown to the consumer; the Room Type selection still wins.
       updateFormField(
@@ -254,7 +263,9 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
     setError(null);
     setUploadConsent(false);
     setMarketingConsent(false);
+    updateFormField('placement_openings', []);
     updateFormField('placement_path', null);
+    updateFormField('placement_skip_tap', false);
   };
 
   // --- Generate -----------------------------------------------------------
@@ -286,10 +297,9 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
       // The drawn floor path travels as a marked-up copy of the photo, so
       // the model sees where each glass wall stands without the mark ever
       // touching the canvas it edits.
+      const drawnPaths = getCompletedPlacementPaths(form);
       const placementImage =
-        form.placement_path && isPlacementPathComplete(form.placement_path)
-          ? await renderPlacementReferenceImage(imageFile, form.placement_path)
-          : undefined;
+        drawnPaths.length > 0 ? await renderPlacementReferenceImage(imageFile, drawnPaths) : undefined;
 
       await runGenerationPipeline({
         product: 'room_enclosure',
@@ -324,6 +334,11 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
             existing_condition: currentPayload.existing_condition,
             // 'drawn' | 'inferred' only; the corner coordinates are never stored.
             placement: currentPayload.placement,
+            door_placement: currentPayload.door_placement,
+            placement_mode: currentPayload.placement_mode,
+            ...(currentPayload.placement_opening_count
+              ? { placement_opening_count: currentPayload.placement_opening_count }
+              : {}),
             catalog_version: currentPayload.catalog_version,
           },
         },
@@ -371,8 +386,7 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
     leadPopupOpen,
     imageFile,
     inspirationFile,
-    form.mode,
-    form.placement_path,
+    form,
     payload,
     promptInput,
     generationIndex,
@@ -449,6 +463,17 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
         value={form.style ?? (isInspiration ? FROM_PHOTO : '')}
         onChange={(v) => updateFormField('style', v === FROM_PHOTO ? null : (v as RoomEnclosureStyle))}
       />
+      {form.door_placement && (
+        <PillRow
+          label="Door"
+          options={ROOM_ENCLOSURE_DOOR_PLACEMENT_ORDER.map((id) => ({
+            value: id,
+            label: roomEnclosureDoorPlacements[id].name,
+          }))}
+          value={form.door_placement}
+          onChange={(v) => updateFormField('door_placement', v as RoomEnclosureDoorPlacement)}
+        />
+      )}
       <PillRow
         label="Finish"
         options={[
@@ -469,24 +494,34 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
   const placementOverlay = previewUrl ? (
     <PlacementLineOverlay
       previewUrl={previewUrl}
-      path={form.placement_path}
-      onChange={(path) => updateFormField('placement_path', path)}
-      hint={PLACEMENT_HINT}
+      mode={form.placement_mode}
+      openings={form.placement_openings}
+      footprintPath={form.placement_path}
+      onOpeningsChange={(next) => {
+        updateFormField('placement_skip_tap', false);
+        updateFormField('placement_openings', next);
+      }}
+      onFootprintPathChange={(path) => {
+        updateFormField('placement_skip_tap', false);
+        updateFormField('placement_path', path);
+      }}
+      hint={form.placement_mode === 'room_footprint' ? PLACEMENT_FOOTPRINT_HINT : PLACEMENT_HINT}
     />
   ) : null;
 
   // Shown under the uploaded photo: what we detected, whether a placement
   // path is needed, and a way to change the room type.
-  const needsPlacementPath = requiresPlacementPath(form.existing_condition);
-  const pathComplete = isPlacementPathComplete(form.placement_path);
-  const wallCount = placementWallCount(form.placement_path);
-  const placementText = pathComplete
-    ? `The glass will stand along the ${wallCount === 1 ? 'wall' : `${wallCount} walls`} you drew. Tap to add another corner, use Undo corner to take back the last one, or Clear to start over.`
-    : form.placement_path
-      ? 'Tap the next corner on your photo to finish the first glass wall.'
-      : needsPlacementPath
-        ? "We couldn't find a natural opening to fill, so tap the corners on the floor in your photo where the glass walls should stand (two taps for one wall, three for an L-shaped room)."
-        : 'Want the glass somewhere specific? Tap the corners on the floor in your photo where the glass walls should stand.';
+  const placementMandatory = requiresPlacementPath(form.existing_condition, false);
+  const drawn = isPlacementDrawn(form);
+  const placementText = form.placement_skip_tap
+    ? 'Using automatic placement from the opening in your photo.'
+    : drawn
+      ? form.placement_mode === 'room_footprint'
+        ? 'The glass will follow the room outline you drew. Use Undo or Clear to adjust.'
+        : `The glass will stand on the ${form.placement_openings.length} opening span${form.placement_openings.length === 1 ? '' : 's'} you marked. Add up to two openings with two taps each.`
+      : placementMandatory
+        ? "We couldn't anchor the glass to a single opening — tap two corners across each doorway you want glass on (optional: outline the full room on open floor)."
+        : 'Want the glass somewhere specific? Tap two corners across each opening, or use automatic placement below.';
   const applicationBanner =
     previewUrl && form.application ? (
       <div className="mt-4 p-4 bg-brand-gold/10 border border-brand-gold/30 space-y-3 animate-in fade-in">
@@ -505,6 +540,36 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
           value={form.application}
           onChange={(v) => updateFormField('application', v as RoomEnclosureApplication)}
         />
+        {form.existing_condition === 'open_floor' && !form.placement_skip_tap && (
+          <button
+            type="button"
+            className="text-xs text-brand-gold/90 underline underline-offset-2 hover:text-brand-gold"
+            onClick={() => {
+              const next: RoomEnclosurePlacementMode =
+                form.placement_mode === 'opening_span' ? 'room_footprint' : 'opening_span';
+              updateFormField('placement_mode', next);
+              updateFormField('placement_openings', []);
+              updateFormField('placement_path', null);
+            }}
+          >
+            {form.placement_mode === 'opening_span'
+              ? 'Outline full room on the floor (L or U)'
+              : 'Switch to separate opening spans (two taps each)'}
+          </button>
+        )}
+        {form.existing_condition !== null && !form.placement_skip_tap && (
+          <button
+            type="button"
+            className="inline-flex items-center px-3 py-1.5 text-xs font-medium border border-white/30 text-white/90 hover:border-brand-gold/60"
+            onClick={() => {
+              updateFormField('placement_skip_tap', true);
+              updateFormField('placement_openings', []);
+              updateFormField('placement_path', null);
+            }}
+          >
+            Use automatic placement
+          </button>
+        )}
       </div>
     ) : null;
 
@@ -623,8 +688,10 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
             <RoomEnclosureStyleStep
               style={form.style}
               finish={form.finish}
+              doorPlacement={form.door_placement}
               onStyleChange={(v) => updateFormField('style', v)}
               onFinishChange={(v) => updateFormField('finish', v)}
+              onDoorPlacementChange={(v) => updateFormField('door_placement', v)}
             />
           );
         }
@@ -655,6 +722,9 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
       style: form.style,
       finish: form.finish,
       existing_condition: form.existing_condition,
+      door_placement: form.door_placement,
+      placement: form.placement_skip_tap || !isPlacementDrawn(form) ? 'inferred' : 'drawn',
+      placement_mode: form.placement_mode,
       catalog_version: ROOM_ENCLOSURE_CATALOG_VERSION,
     },
     mode: form.mode,

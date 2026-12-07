@@ -5,9 +5,8 @@
  * rooms, under-stair wine displays, home offices, cigar lounges and other
  * interior glass rooms). The wizard collects a design mode, the room type
  * (auto-detected from the photo and correctable), the enclosure style
- * (framed, frameless or grid) and the hardware finish. Door hardware, glass
- * thickness, clamp spacing and other installation details are NOT part of
- * this payload; they belong to the hidden backend prompt logic.
+ * (framed, frameless or grid), hardware finish, and door placement along
+ * the glass run. Other installation details belong to hidden backend prompt logic.
  */
 
 import type { MetalFinish } from '../metal-finishes';
@@ -41,6 +40,9 @@ export type RoomEnclosureStyle = 'framed' | 'frameless' | 'grid';
  */
 export type RoomEnclosureFinish = MetalFinish;
 
+/** Position of the single door along the primary glass wall (consumer choice). */
+export type RoomEnclosureDoorPlacement = 'left' | 'center' | 'right';
+
 /**
  * What the uploaded photo already shows at the enclosure location. Detected
  * automatically during image validation and never shown to the consumer.
@@ -60,16 +62,18 @@ export interface RoomEnclosurePlacementPoint {
 }
 
 /**
- * Where the consumer drew the glass walls on their photo: a floor path of
- * connected straight segments (two points = one wall, three = an L, four =
- * a U). Coordinates are normalized to 0..1 of the uploaded image so they
- * are independent of display size. Burned onto a reference copy of the
- * photo at generate time; never stored with leads. A single point is an
- * in-progress path (the consumer has tapped their first corner).
+ * A straight segment on the photo: two points = one opening span or one wall.
+ * In room-footprint mode, multiple points chain an L/U perimeter.
  */
 export interface RoomEnclosurePlacementPath {
   points: RoomEnclosurePlacementPoint[];
 }
+
+/**
+ * Opening-span mode (default): up to two independent two-point spans.
+ * Room-footprint mode: one connected path (L/U) on open floor.
+ */
+export type RoomEnclosurePlacementMode = 'opening_span' | 'room_footprint';
 
 /** How the enclosure location reaches the model. */
 export type RoomEnclosurePlacement = 'drawn' | 'inferred';
@@ -82,15 +86,28 @@ export interface RoomEnclosureForm {
   style: RoomEnclosureStyle | null;
   /** Required in configure mode; optional override in inspiration mode. */
   finish: RoomEnclosureFinish | null;
+  /** Required in configure mode. Inspiration may omit (model infers from photo). */
+  door_placement: RoomEnclosureDoorPlacement | null;
   /** From image validation. Hidden from the consumer. */
   existing_condition: RoomEnclosureExistingCondition | null;
   /** True when the validator identified the room type (vs. the generic fallback). */
   application_detected: boolean;
   /**
-   * Floor path the consumer drew on the photo. Required when the validator
-   * found no opening to anchor to (`open_floor` / `none`); optional otherwise.
+   * Up to two independent opening spans (two taps each). Used when
+   * `placement_mode` is `opening_span`.
+   */
+  placement_openings: RoomEnclosurePlacementPath[];
+  /**
+   * Connected floor path for L/U room outline. Used when `placement_mode` is
+   * `room_footprint` (typically under-stair / open floor).
    */
   placement_path: RoomEnclosurePlacementPath | null;
+  placement_mode: RoomEnclosurePlacementMode;
+  /**
+   * When true, skip tap placement and use inferred opening (`placement:
+   * 'inferred'`). Clears any in-progress paths.
+   */
+  placement_skip_tap: boolean;
 }
 
 /** A fully completed set of consumer selections. */
@@ -101,9 +118,12 @@ export interface RoomEnclosurePayload {
   /** null only in inspiration mode when the consumer did not override it. */
   style: RoomEnclosureStyle | null;
   finish: RoomEnclosureFinish | null;
+  door_placement: RoomEnclosureDoorPlacement | null;
   existing_condition: RoomEnclosureExistingCondition;
-  /** 'drawn' when a placement path travels with the request as a reference image. */
   placement: RoomEnclosurePlacement;
+  placement_mode: RoomEnclosurePlacementMode;
+  /** 1 or 2 when placement is drawn in opening-span mode; otherwise omitted from prompts. */
+  placement_opening_count?: 1 | 2;
   session_id: string;
   catalog_version: string;
 }
@@ -127,9 +147,13 @@ export interface RoomEnclosurePromptInput {
   mode: RoomEnclosureMode;
   existing_condition: RoomEnclosureExistingCondition;
   placement: RoomEnclosurePlacement;
+  placement_mode: RoomEnclosurePlacementMode;
+  placement_opening_count?: 1 | 2;
+  door_placement?: RoomEnclosureDoorPlacement;
+  door_placement_name?: string;
   /**
    * The drawn corners in words (see `describePlacementCorners`). Set only
-   * when `placement` is 'drawn'; the reference image carries the same path.
+   * when `placement` is 'drawn'; the reference image carries the same paths.
    */
   placement_corners?: string;
   application: RoomEnclosurePromptSelection<RoomEnclosureApplication>;

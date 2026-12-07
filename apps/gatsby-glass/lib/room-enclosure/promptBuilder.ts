@@ -32,11 +32,22 @@ export function roomEnclosurePromptVariables(input: RoomEnclosurePromptInput): R
     mode: input.mode,
     existing_condition: input.existing_condition,
     placement: input.placement,
+    placement_mode: input.placement_mode,
+    placement_opening_count: input.placement_opening_count,
     placement_name:
       input.placement === 'drawn'
-        ? 'customer-drawn floor path, one glass wall per segment (see the placement reference image)'
+        ? input.placement_mode === 'room_footprint'
+          ? 'customer-drawn room footprint path (one glass wall per segment, see the placement reference image)'
+          : input.placement_opening_count === 2
+            ? 'customer-drawn opening spans (two independent segments, see the placement reference image)'
+            : 'customer-drawn opening span (one segment, see the placement reference image)'
         : 'inferred from the opening in input_1',
     placement_corners: input.placement_corners || undefined,
+    door_placement: input.door_placement,
+    door_placement_name: input.door_placement_name,
+    door_placement_spec: input.door_placement_name
+      ? `${input.door_placement_name} along the primary glass run`
+      : 'at the natural entry',
     application: input.application.id,
     application_name: input.application.name,
     application_descriptor: input.application.prompt_descriptor,
@@ -57,8 +68,11 @@ function payloadFromInput(input: RoomEnclosurePromptInput): RoomEnclosurePayload
     application: input.application.id,
     style: input.style?.id ?? null,
     finish: input.finish?.id ?? null,
+    door_placement: input.door_placement ?? null,
     existing_condition: input.existing_condition,
     placement: input.placement,
+    placement_mode: input.placement_mode,
+    placement_opening_count: input.placement_opening_count,
     session_id: input.session_id,
     catalog_version: input.catalog_version,
   };

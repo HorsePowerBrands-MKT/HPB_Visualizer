@@ -30,11 +30,30 @@ export const pointDistance = (a: RoomEnclosurePlacementPoint, b: RoomEnclosurePl
 export const placementWallCount = (path: RoomEnclosurePlacementPath | null): number =>
   path ? Math.max(0, path.points.length - 1) : 0;
 
-/** A usable path has at least one segment of real length. */
+/** A usable path has at least one segment of real length (L/U room footprint). */
 export const isPlacementPathComplete = (path: RoomEnclosurePlacementPath | null): boolean =>
   !!path &&
   path.points.length >= 2 &&
   path.points.slice(1).every((p, i) => pointDistance(path.points[i], p) >= MIN_SEGMENT_LENGTH);
+
+/** Opening-span mode: exactly one wall segment (two corners). */
+export const isOpeningSpanComplete = (path: RoomEnclosurePlacementPath | null): boolean =>
+  !!path &&
+  path.points.length === 2 &&
+  pointDistance(path.points[0], path.points[1]) >= MIN_SEGMENT_LENGTH;
+
+export const MAX_PLACEMENT_OPENINGS = 2;
+
+export function drawPlacementPaths(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  paths: RoomEnclosurePlacementPath[]
+): void {
+  for (const path of paths) {
+    if (path.points.length >= 1) drawPlacementPath(ctx, width, height, path);
+  }
+}
 
 /**
  * Draws the path (segments plus a dot at every corner) onto a 2D context of
@@ -124,9 +143,10 @@ function loadImageElement(file: File): Promise<HTMLImageElement> {
  */
 export async function renderPlacementReferenceImage(
   file: File,
-  path: RoomEnclosurePlacementPath,
+  paths: RoomEnclosurePlacementPath | RoomEnclosurePlacementPath[],
   maxDimension: number = PLACEMENT_REFERENCE_MAX_DIMENSION
 ): Promise<ImageData> {
+  const pathList = Array.isArray(paths) ? paths : [paths];
   const img = await loadImageElement(file);
   const scale = Math.min(1, maxDimension / Math.max(img.naturalWidth, img.naturalHeight));
   const width = Math.max(1, Math.round(img.naturalWidth * scale));
@@ -142,7 +162,7 @@ export async function renderPlacementReferenceImage(
   // Black-and-white under a colored path: the model can't mistake this copy
   // for the canvas, and the magenta is the only color left to read.
   desaturate(ctx, width, height);
-  drawPlacementPath(ctx, width, height, path);
+  drawPlacementPaths(ctx, width, height, pathList);
 
   const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
   return { data: dataUrl.split(',')[1] ?? '', mimeType: 'image/jpeg', width, height };
