@@ -109,6 +109,10 @@ export const LeadSubmissionSchema = z.object({
       style: z.string().max(50).nullable().optional(),
       finish: z.string().max(50).nullable().optional(),
       existing_condition: z.string().max(50).nullable().optional(),
+      placement: z.enum(['drawn', 'inferred']).nullable().optional(),
+      door_placement: z.string().max(20).nullable().optional(),
+      placement_mode: z.enum(['opening_span', 'room_footprint']).nullable().optional(),
+      placement_opening_count: z.union([z.literal(1), z.literal(2)]).nullable().optional(),
       catalog_version: z.string().max(50).nullable().optional(),
     })
     .strict()

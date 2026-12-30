@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Undo2, X } from 'lucide-react';
 import type {
+  RoomEnclosurePlacementMode,
   RoomEnclosurePlacementPath,
   RoomEnclosurePlacementPoint,
 } from '../../../lib/room-enclosure';
@@ -11,24 +12,25 @@ import {
   pointDistance,
   placementWallCount,
   isPlacementPathComplete,
+  isOpeningSpanComplete,
   MIN_SEGMENT_LENGTH,
+  MAX_PLACEMENT_OPENINGS,
 } from '../../../lib/room-enclosure';
 
-// On-screen path the customer draws: brand light gold (`brand-gold` #e4bf6e),
-// not `brand-primary`. A dark halo keeps it readable on light floors and tile.
-// This is display-only: the copy burned into the reference image sent to the
-// model stays magenta (PLACEMENT_LINE_COLOR in placementImage.ts), because the
-// prompts describe a magenta path and gold would read as a brass/gold finish.
 const DISPLAY_LINE_COLOR = '#e4bf6e';
 const DISPLAY_LINE_HALO = '#0a0a0a';
 const DISPLAY_LINE_HALO_OPACITY = 0.55;
 
 interface PlacementLineOverlayProps {
-  /** The preview shown underneath (used only to learn the image's natural size). */
   previewUrl: string;
-  path: RoomEnclosurePlacementPath | null;
-  onChange: (path: RoomEnclosurePlacementPath | null) => void;
-  /** Shown on the photo while nothing is drawn. */
+  mode: RoomEnclosurePlacementMode;
+  openings: RoomEnclosurePlacementPath[];
+  footprintPath: RoomEnclosurePlacementPath | null;
+  /** First corner of an opening span that still needs its second tap. */
+  draftPoint: RoomEnclosurePlacementPoint | null;
+  onDraftPointChange: (point: RoomEnclosurePlacementPoint | null) => void;
+  onOpeningsChange: (openings: RoomEnclosurePlacementPath[]) => void;
+  onFootprintPathChange: (path: RoomEnclosurePlacementPath | null) => void;
   hint: string;
 }
 
@@ -46,36 +48,30 @@ interface PointerDown {
   moved: boolean;
 }
 
-/** Pointer travel (px) before a press counts as a drag instead of a tap. */
 const TAP_SLOP_PX = 6;
 
-/**
- * Draw-on-photo layer for the room enclosure upload step. The consumer taps
- * the corners of the glass walls in order (two taps = one wall, three = an
- * L-shaped room, four = a U); a drag is a shortcut for a single wall. The
- * result is a floor path the glass stands on.
- *
- * Sits over the preview's `object-contain` image, so it first works out
- * where the image actually renders inside the box and maps pointer
- * positions to 0..1 image coordinates. Touch and mouse both work (pointer
- * events, no page scroll while drawing).
- */
 export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
   previewUrl,
-  path,
-  onChange,
+  mode,
+  openings,
+  footprintPath,
+  draftPoint,
+  onDraftPointChange,
+  onOpeningsChange,
+  onFootprintPathChange,
   hint,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
-  /** Live preview while dragging the first wall. */
-  const [draft, setDraft] = useState<RoomEnclosurePlacementPath | null>(null);
+  const [draftFootprint, setDraftFootprint] = useState<RoomEnclosurePlacementPath | null>(null);
+  /** Live preview of an opening span while it is being dragged. */
+  const [dragSpan, setDragSpan] = useState<RoomEnclosurePlacementPath | null>(null);
   const downRef = useRef<PointerDown | null>(null);
 
-  const points = path?.points ?? [];
+  const isFootprint = mode === 'room_footprint';
+  const footprintPoints = footprintPath?.points ?? [];
 
-  // Track the overlay's own size (it fills the preview box).
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -86,7 +82,6 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
     return () => observer.disconnect();
   }, []);
 
-  // Learn the image's natural size so the object-contain rect can be derived.
   useEffect(() => {
     let cancelled = false;
     const img = new Image();
@@ -122,6 +117,13 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
     [rect]
   );
 
+  const addOpening = (first: RoomEnclosurePlacementPoint, second: RoomEnclosurePlacementPoint) => {
+    if (pointDistance(first, second) < MIN_SEGMENT_LENGTH) return false;
+    if (openings.length >= MAX_PLACEMENT_OPENINGS) return false;
+    onOpeningsChange([...openings, { points: [first, second] }]);
+    return true;
+  };
+
   const onPointerDown = (e: React.PointerEvent) => {
     const p = toImagePoint(e);
     if (!p) return;
@@ -136,10 +138,17 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
     if (!down.moved && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) > TAP_SLOP_PX) {
       down.moved = true;
     }
-    // Dragging with nothing drawn yet previews a single wall.
-    if (down.moved && points.length === 0) {
+    if (isFootprint) {
+      if (down.moved && footprintPoints.length === 0) {
+        const p = toImagePoint(e);
+        if (p) setDraftFootprint({ points: [down.point, p] });
+      }
+      return;
+    }
+    // A drag draws a whole span, unless a first corner was already tapped.
+    if (down.moved && !draftPoint && openings.length < MAX_PLACEMENT_OPENINGS) {
       const p = toImagePoint(e);
-      if (p) setDraft({ points: [down.point, p] });
+      if (p) setDragSpan({ points: [down.point, p] });
     }
   };
 
@@ -150,89 +159,164 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    setDraft(null);
+    setDraftFootprint(null);
+    setDragSpan(null);
     const p = toImagePoint(e) ?? down.point;
 
-    if (points.length === 0 && down.moved) {
-      // First wall by drag. Too short to be a wall: ignore.
-      if (pointDistance(down.point, p) >= MIN_SEGMENT_LENGTH) onChange({ points: [down.point, p] });
+    if (isFootprint) {
+      if (footprintPoints.length === 0 && down.moved) {
+        if (pointDistance(down.point, p) >= MIN_SEGMENT_LENGTH) {
+          onFootprintPathChange({ points: [down.point, p] });
+        }
+        return;
+      }
+      const last = footprintPoints[footprintPoints.length - 1];
+      if (!last || pointDistance(last, p) >= MIN_SEGMENT_LENGTH) {
+        onFootprintPathChange({ points: [...footprintPoints, p] });
+      }
       return;
     }
 
-    // A tap (or a drag that started on an existing path) adds the next corner.
-    const last = points[points.length - 1];
-    if (!last || pointDistance(last, p) >= MIN_SEGMENT_LENGTH) {
-      onChange({ points: [...points, p] });
+    if (draftPoint) {
+      if (addOpening(draftPoint, p)) onDraftPointChange(null);
+    } else if (down.moved) {
+      addOpening(down.point, p);
+    } else if (openings.length < MAX_PLACEMENT_OPENINGS) {
+      onDraftPointChange(p);
     }
   };
 
-  const undoCorner = () => onChange(points.length <= 1 ? null : { points: points.slice(0, -1) });
+  const clearActive = () => {
+    onDraftPointChange(null);
+    setDragSpan(null);
+    setDraftFootprint(null);
+    if (isFootprint) {
+      onFootprintPathChange(null);
+    } else {
+      onOpeningsChange([]);
+    }
+  };
 
-  const shown = draft ?? path;
-  const shownPoints = shown?.points ?? [];
-  const walls = placementWallCount(path);
-  const complete = isPlacementPathComplete(path);
+  const undoCorner = () => {
+    if (isFootprint) {
+      onFootprintPathChange(
+        footprintPoints.length <= 1 ? null : { points: footprintPoints.slice(0, -1) }
+      );
+      return;
+    }
+    if (draftPoint) {
+      onDraftPointChange(null);
+      return;
+    }
+    onOpeningsChange(openings.slice(0, -1));
+  };
+
+  const pathsToRender: RoomEnclosurePlacementPath[] = isFootprint
+    ? [draftFootprint ?? footprintPath].filter((x): x is RoomEnclosurePlacementPath => !!x && x.points.length > 0)
+    : [
+        ...openings,
+        ...(draftPoint ? [{ points: [draftPoint] }] : []),
+        ...(dragSpan ? [dragSpan] : []),
+      ];
+
+  const footprintComplete = isPlacementPathComplete(footprintPath);
+  const openingInProgress = !isFootprint && (draftPoint !== null || dragSpan !== null);
+  const canAddOpening =
+    !isFootprint &&
+    !openingInProgress &&
+    openings.length > 0 &&
+    openings.length < MAX_PLACEMENT_OPENINGS &&
+    isOpeningSpanComplete(openings[openings.length - 1]);
+
   const hintText =
-    shownPoints.length === 0 ? hint : !complete ? 'Tap the next corner to finish the first wall' : null;
+    isFootprint && footprintPoints.length === 0
+      ? hint
+      : !isFootprint && openings.length === 0 && !openingInProgress
+        ? hint
+        : openingInProgress
+          ? 'Tap the second corner across the opening to finish this span'
+          : canAddOpening
+            ? 'Tap Add another opening or continue — each opening is two taps across the doorway'
+            : null;
+
+  const wallLabel = isFootprint
+    ? footprintComplete
+      ? `${placementWallCount(footprintPath)} ${placementWallCount(footprintPath) === 1 ? 'wall' : 'walls'}`
+      : null
+    : openings.length > 0
+      ? `${openings.length} opening${openings.length === 1 ? '' : 's'}`
+      : null;
+
+  const renderPolyline = (path: RoomEnclosurePlacementPath, key: string) => {
+    if (!rect || path.points.length === 0) return null;
+    const pts = path.points;
+    return (
+      <g key={key}>
+        {pts.length >= 2 && (
+          <>
+            <polyline
+              points={pts.map((pt) => `${pt.x * rect.width},${pt.y * rect.height}`).join(' ')}
+              fill="none"
+              stroke={DISPLAY_LINE_HALO}
+              strokeOpacity={DISPLAY_LINE_HALO_OPACITY}
+              strokeWidth={8}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <polyline
+              points={pts.map((pt) => `${pt.x * rect.width},${pt.y * rect.height}`).join(' ')}
+              fill="none"
+              stroke={DISPLAY_LINE_COLOR}
+              strokeWidth={4}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              data-testid="placement-path"
+            />
+          </>
+        )}
+        {pts.map((pt, i) => (
+          <circle
+            key={i}
+            cx={pt.x * rect.width}
+            cy={pt.y * rect.height}
+            r={7}
+            fill={DISPLAY_LINE_COLOR}
+            stroke={DISPLAY_LINE_HALO}
+            strokeOpacity={DISPLAY_LINE_HALO_OPACITY}
+            strokeWidth={2}
+            data-testid="placement-point"
+          />
+        ))}
+      </g>
+    );
+  };
+
+  const hasAnyMarkup = pathsToRender.length > 0;
 
   return (
     <div
       ref={containerRef}
       className="absolute inset-0 z-[5] touch-none select-none cursor-crosshair"
       role="application"
-      aria-label="Tap the corners on the photo where the glass walls should stand"
+      aria-label="Mark where the glass should go on your photo"
       data-testid="placement-overlay"
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={finishPointer}
       onPointerCancel={finishPointer}
     >
-      {rect && shownPoints.length > 0 && (
+      {rect && hasAnyMarkup && (
         <svg
           className="absolute pointer-events-none"
           style={{ left: rect.left, top: rect.top, width: rect.width, height: rect.height }}
           viewBox={`0 0 ${rect.width} ${rect.height}`}
           aria-hidden="true"
         >
-          {shownPoints.length >= 2 && (
-            <>
-              <polyline
-                points={shownPoints.map((p) => `${p.x * rect.width},${p.y * rect.height}`).join(' ')}
-                fill="none"
-                stroke={DISPLAY_LINE_HALO}
-                strokeOpacity={DISPLAY_LINE_HALO_OPACITY}
-                strokeWidth={8}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <polyline
-                points={shownPoints.map((p) => `${p.x * rect.width},${p.y * rect.height}`).join(' ')}
-                fill="none"
-                stroke={DISPLAY_LINE_COLOR}
-                strokeWidth={4}
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                data-testid="placement-path"
-              />
-            </>
-          )}
-          {shownPoints.map((p, i) => (
-            <circle
-              key={i}
-              cx={p.x * rect.width}
-              cy={p.y * rect.height}
-              r={7}
-              fill={DISPLAY_LINE_COLOR}
-              stroke={DISPLAY_LINE_HALO}
-              strokeOpacity={DISPLAY_LINE_HALO_OPACITY}
-              strokeWidth={2}
-              data-testid="placement-point"
-            />
-          ))}
+          {pathsToRender.map((path, i) => renderPolyline(path, `path-${i}`))}
         </svg>
       )}
 
-      {hintText && !draft && (
+      {hintText && (
         <div className="absolute inset-x-0 bottom-4 flex justify-center pointer-events-none px-4">
           <span className="inline-flex items-center gap-2 px-3 py-1.5 bg-black/75 border border-brand-gold/60 text-brand-gold text-xs md:text-sm font-medium text-center">
             <span
@@ -245,33 +329,38 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
         </div>
       )}
 
-      {points.length > 0 && !draft && (
+      {(hasAnyMarkup || canAddOpening) && (
         <div
-          className="absolute bottom-4 left-4 flex items-center gap-2"
+          className="absolute bottom-4 left-4 flex flex-wrap items-center gap-2"
           onPointerDown={(e) => e.stopPropagation()}
         >
+          {canAddOpening && (
+            <span className="inline-flex items-center px-2.5 py-1.5 bg-black/75 border border-brand-gold/40 text-brand-gold/90 text-xs font-medium">
+              Add another opening — tap two corners
+            </span>
+          )}
           <button
             type="button"
             onClick={undoCorner}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-black/75 border border-white/30 text-white/80 hover:text-white hover:border-brand-gold/60 text-xs font-medium transition-colors cursor-pointer"
           >
             <Undo2 className="w-3.5 h-3.5" />
-            Undo corner
+            Undo
           </button>
           <button
             type="button"
-            onClick={() => onChange(null)}
+            onClick={clearActive}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-black/75 border border-white/30 text-white/80 hover:text-white hover:border-brand-gold/60 text-xs font-medium transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
             Clear
           </button>
-          {complete && (
+          {wallLabel && (
             <span
               className="inline-flex items-center px-2.5 py-1.5 bg-black/75 border border-brand-gold/60 text-brand-gold text-xs font-medium"
               data-testid="placement-wall-count"
             >
-              {walls} {walls === 1 ? 'wall' : 'walls'}
+              {wallLabel}
             </span>
           )}
         </div>

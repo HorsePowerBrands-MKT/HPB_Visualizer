@@ -1,13 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
-import type { RoomEnclosureStyle, RoomEnclosureFinish } from '../../../lib/room-enclosure';
+import { AlignCenterHorizontal, AlignEndHorizontal, AlignStartHorizontal } from 'lucide-react';
+import type {
+  RoomEnclosureStyle,
+  RoomEnclosureFinish,
+  RoomEnclosureDoorPlacement,
+} from '../../../lib/room-enclosure';
 import {
   roomEnclosureStyles,
   roomEnclosureFinishes,
+  roomEnclosureDoorPlacements,
   roomEnclosureFinishSwatches,
   ROOM_ENCLOSURE_STYLE_ORDER,
   ROOM_ENCLOSURE_FINISH_ORDER,
+  ROOM_ENCLOSURE_DOOR_PLACEMENT_ORDER,
   ROOM_ENCLOSURE_STYLE_OPTION_ICONS,
 } from '../../../lib/room-enclosure';
 import { SelectionCard, FeatureDetailsModal } from '../GlassFramingStep';
@@ -44,11 +51,27 @@ export const roomEnclosureFinishOptions: RichSelectOption[] = ROOM_ENCLOSURE_FIN
   icon: <RoomEnclosureFinishSwatch finish={id} />,
 }));
 
+const doorPlacementIcons: Record<RoomEnclosureDoorPlacement, React.ReactNode> = {
+  left: <AlignStartHorizontal className="w-5 h-5 text-brand-gold" aria-hidden="true" />,
+  center: <AlignCenterHorizontal className="w-5 h-5 text-brand-gold" aria-hidden="true" />,
+  right: <AlignEndHorizontal className="w-5 h-5 text-brand-gold" aria-hidden="true" />,
+};
+
+export const roomEnclosureDoorPlacementOptions: RichSelectOption[] = ROOM_ENCLOSURE_DOOR_PLACEMENT_ORDER.map(
+  (id) => ({
+    value: id,
+    label: roomEnclosureDoorPlacements[id].name,
+    icon: doorPlacementIcons[id],
+  })
+);
+
 interface RoomEnclosureStyleStepProps {
   style: RoomEnclosureStyle | null;
   finish: RoomEnclosureFinish | null;
+  doorPlacement: RoomEnclosureDoorPlacement | null;
   onStyleChange: (value: RoomEnclosureStyle) => void;
   onFinishChange: (value: RoomEnclosureFinish) => void;
+  onDoorPlacementChange: (value: RoomEnclosureDoorPlacement) => void;
 }
 
 /**
@@ -60,8 +83,10 @@ interface RoomEnclosureStyleStepProps {
 export const RoomEnclosureStyleStep: React.FC<RoomEnclosureStyleStepProps> = ({
   style,
   finish,
+  doorPlacement,
   onStyleChange,
   onFinishChange,
+  onDoorPlacementChange,
 }) => {
   const [styleDetailsOpen, setStyleDetailsOpen] = useState(false);
   const [finishDetailsOpen, setFinishDetailsOpen] = useState(false);
@@ -85,9 +110,9 @@ export const RoomEnclosureStyleStep: React.FC<RoomEnclosureStyleStepProps> = ({
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="text-center space-y-2">
-        <h2 className="text-2xl md:text-3xl font-bold text-brand-gold">Enclosure Style &amp; Finish</h2>
+        <h2 className="text-2xl md:text-3xl font-bold text-brand-gold">Style, Finish &amp; Door</h2>
         <p className="text-gray-400 text-base md:text-lg">
-          Choose a framed, frameless or grid enclosure and your hardware finish
+          Choose your enclosure style, hardware finish, and where the door sits along the glass wall
         </p>
       </div>
 
@@ -106,6 +131,12 @@ export const RoomEnclosureStyleStep: React.FC<RoomEnclosureStyleStepProps> = ({
           options={roomEnclosureFinishOptions}
           onChange={(v) => onFinishChange(v as RoomEnclosureFinish)}
           onDetailsClick={() => setFinishDetailsOpen(true)}
+        />
+        <SelectionCard
+          label="Door placement"
+          value={doorPlacement ?? ''}
+          options={roomEnclosureDoorPlacementOptions}
+          onChange={(v) => onDoorPlacementChange(v as RoomEnclosureDoorPlacement)}
         />
       </div>
 

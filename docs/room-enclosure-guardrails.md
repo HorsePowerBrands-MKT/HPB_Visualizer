@@ -22,15 +22,19 @@ of Gatsby's brand president and brand marketing manager after QA round 1.
 | Room type | Wine Room, Under-Stair Nook, Home Office, Dining Room, Other Room | Auto-detected from the photo; correctable under the upload and on the result page |
 | Enclosure style | Frameless, Framed, Grid | Step 3 (Design Your Own) or taken from the inspiration photo |
 | Finish | Matte Black, Brushed Stainless, Polished Stainless, Polished Brass, Satin Brass | Step 3 or from the inspiration photo |
-| Placement path | Tap the corners of the glass walls on the photo (two taps = one wall, three = an L); drag for a single wall | Required when the validator finds nothing to anchor to (`open_floor` / `none`); optional otherwise, and then it overrides the inferred opening |
+| Door placement | Left, Center, or Right along the primary glass wall | Step 3 (Design Your Own); optional override on the result page |
+| Placement path | Tap **two corners** across each opening (up to two separate spans), or outline a full room on open floor | Required when the validator finds `open_floor` / `none` unless the consumer chooses **Use automatic placement**; optional for other conditions; not required while validation is still pending |
 
 The finish catalog is **shared with the Glass Railing module**:
 `apps/gatsby-glass/lib/metal-finishes.ts` holds the ids, consumer copy,
 swatches, prompt descriptors and the Match Inspiration color mapping; both
 modules re-export it. Change a finish there and both product lines follow.
 
-The door (one swinging glass door, hinged or pivot, at the natural entry) is
-backend logic on every render and is never a consumer choice.
+The consumer picks **door placement** (left / center / right along the primary
+glass run) in Design Your Own. Match Inspiration may omit it and let the model
+infer from the photo. Every render still includes exactly **one** swinging
+glass door unless product rules say otherwise for a secondary traced opening
+(fixed panels only on the second span).
 
 ## Style behavior
 
@@ -70,7 +74,8 @@ thing; the rule check fails if the frameless prompt mentions a U-channel.
 
 - `GLASS_RULES` — clear low-iron look, no tint/frost/reeding; full height
   with no gap at the floor or ceiling; closes the entire open side(s) of the
-  space tight to the walls.
+  space tight to the walls; corner runs terminate flush at perpendicular walls
+  (no gap at the back corner).
 - `DOOR_RULES` — exactly one operable swinging glass door (a pair only for
   openings wider than ~8 ft), same style and finish; never a sliding,
   bypass, barn, pocket or folding door. **Hinge side vs handle side:** all
@@ -120,15 +125,14 @@ often has nothing to replace and usually needs more than one wall (an L or
 a U of glass against existing walls). The consumer shows us the footprint
 by tapping the corners on their photo.
 
-- **UI** — `PlacementLineOverlay` sits over the upload preview. Each tap
-  adds a corner: two taps are one wall, three an L-shaped room, four a U.
-  A drag is a shortcut for a single wall. Points are stored in image
-  coordinates (0..1 of the uploaded photo, so display size and compression
-  don't matter). The banner says whether the path is required
-  (`requiresPlacementPath`: `open_floor`, `none`, or no validation yet) or
-  optional, and a half-drawn path (one corner) never counts
-  (`isPlacementPathComplete`). Segments shorter than 3% of the image are
-  ignored; "Undo corner" and "Clear" edit it; a new photo resets it.
+- **UI** — `PlacementLineOverlay` sits over the upload preview. Default
+  **opening-span** mode: two taps per opening (one wall), up to two
+  independent spans per photo; a drag is a shortcut for the first span.
+  **Room-footprint** mode (toggle on `open_floor`): chained corners form an
+  L/U like before. Points are normalized 0..1 on the photo. Placement is
+  mandatory only for `open_floor` and `none` unless the consumer chooses
+  **Use automatic placement**; `null` condition while validation runs does
+  not block. A half-drawn span never counts complete.
   On screen the path is brand light gold (`#e4bf6e`, dark halo); that color
   is display-only and never reaches the model.
 - **Transport** — at generate time `renderPlacementReferenceImage` burns the
@@ -142,8 +146,8 @@ by tapping the corners on their photo.
   API route attaches it as a reference image after input_1 and any
   inspiration photo with `PLACEMENT_REFERENCE_DESCRIPTION` ("placement
   only, never reproduce the path"). The corner coordinates are never stored
-  on leads or visualizations; `product_config.placement` records only
-  whether a path was drawn (`drawn` | `inferred`).
+  on leads or visualizations;   `product_config` records `placement` (`drawn` | `inferred`), `door_placement`,
+  `placement_mode`, and optional `placement_opening_count` — not corner coordinates.
 - **Prompt** — `PLACEMENT_PATH_RULES` render only when a path was drawn:
   each segment is one full-height glass wall standing exactly on it, walls
   meet at a glass corner where segments meet, the area between the path and
@@ -181,6 +185,14 @@ selected finish or reframed. Rendered in the user prompt, the system prompt
 with no mask, so drift is possible on busy scenes with several glass
 elements. If it shows up in QA, the next step is a validator-detected target
 description or a mask-based edit, not more prompt text.
+
+`SCENE_FIDELITY_RULES` and `GLASS_ONLY_ARCHITECTURE_RULES` add QA round 2
+guardrails: the output must stay the same photographed room (never a staged
+replacement dining room or showroom), and glass installs only on traced
+opening spans or the single inferred opening — no extra walls, drywall
+removal, or second doors on secondary spans. `FINISH_RULES` and
+`DOOR_PLACEMENT_LOCK_RULES` lock door position when the consumer changes
+finish on the result page.
 
 ## Unsupported enclosure types (never rendered)
 
@@ -229,7 +241,8 @@ consumer's explicit selections always win over the inspiration photo.
 - `visualizations.product` / `leads.product` store `'room_enclosure'`; the
   columns are free text (migrations 024/025), so no schema change is needed.
   `product_config` carries `{ mode, application, style, finish,
-  existing_condition, placement, catalog_version }`.
+  existing_condition, placement, door_placement, placement_mode,
+  placement_opening_count, catalog_version }`.
 - Lead `source` is "Gatsby Glass Enclosure Visualizer"; emails swap in
   "glass room enclosure" copy and list Room Type / Enclosure Style / Finish.
 - Constant Contact: enclosure leads use the bare SAS / RAQ / POP picklist

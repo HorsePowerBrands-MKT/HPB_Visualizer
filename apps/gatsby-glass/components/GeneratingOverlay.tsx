@@ -2,22 +2,51 @@
 
 import React, { useState, useEffect } from 'react';
 
-const PROGRESS_MESSAGES = [
-  'Analyzing your bathroom layout...',
-  'Mapping dimensions and angles...',
-  'Designing glass panels...',
-  'Applying hardware finishes...',
-  'Rendering your design preview...',
-  'Adding final details...',
-];
-
 const MESSAGE_INTERVAL_MS = 3500;
+
+export type GeneratingOverlayVariant = 'shower' | 'railing' | 'room_enclosure';
+
+const PROGRESS_MESSAGE_SETS: Record<
+  GeneratingOverlayVariant,
+  readonly [string, string, string, string, string, string]
+> = {
+  shower: [
+    'Analyzing your bathroom layout...',
+    'Mapping dimensions and angles...',
+    'Designing glass panels...',
+    'Applying hardware finishes...',
+    'Rendering your design preview...',
+    'Adding final details...',
+  ],
+  room_enclosure: [
+    'Analyzing your room layout...',
+    'Mapping dimensions and angles...',
+    'Designing glass panels...',
+    'Applying hardware finishes...',
+    'Rendering your design preview...',
+    'Adding final details...',
+  ],
+  railing: [
+    'Analyzing your deck and railing lines...',
+    'Mapping dimensions and angles...',
+    'Designing glass panels...',
+    'Applying hardware finishes...',
+    'Rendering your design preview...',
+    'Adding final details...',
+  ],
+};
 
 interface GeneratingOverlayProps {
   visible: boolean;
+  /** Which product flow is generating; defaults to shower for legacy callers. */
+  variant?: GeneratingOverlayVariant;
 }
 
-export const GeneratingOverlay: React.FC<GeneratingOverlayProps> = ({ visible }) => {
+export const GeneratingOverlay: React.FC<GeneratingOverlayProps> = ({
+  visible,
+  variant = 'shower',
+}) => {
+  const progressMessages = PROGRESS_MESSAGE_SETS[variant];
   const [messageIndex, setMessageIndex] = useState(0);
   const [fadeIn, setFadeIn] = useState(true);
 
@@ -30,13 +59,13 @@ export const GeneratingOverlay: React.FC<GeneratingOverlayProps> = ({ visible })
     const interval = setInterval(() => {
       setFadeIn(false);
       setTimeout(() => {
-        setMessageIndex((prev) => (prev + 1) % PROGRESS_MESSAGES.length);
+        setMessageIndex((prev) => (prev + 1) % progressMessages.length);
         setFadeIn(true);
       }, 300);
     }, MESSAGE_INTERVAL_MS);
 
     return () => clearInterval(interval);
-  }, [visible]);
+  }, [visible, variant, progressMessages.length]);
 
   if (!visible) return null;
 
@@ -81,7 +110,7 @@ export const GeneratingOverlay: React.FC<GeneratingOverlayProps> = ({ visible })
           fadeIn ? 'opacity-100' : 'opacity-0'
         }`}
       >
-        {PROGRESS_MESSAGES[messageIndex]}
+        {progressMessages[messageIndex]}
       </p>
 
       <style jsx>{`

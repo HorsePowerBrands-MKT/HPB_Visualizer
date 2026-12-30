@@ -29,13 +29,14 @@ import {
   buildRoomEnclosurePromptInput,
   formatRoomEnclosureSummary,
   isRoomEnclosurePlacementReady,
+  getCompletedPlacementPaths,
 } from '../lib/room-enclosure';
 
 export const ROOM_ENCLOSURE_STEP_LABELS: Record<RoomEnclosureMode, readonly string[]> = {
   configure: [
     'Choose Design Method',
     'Upload Your Space Photo',
-    'Enclosure Style & Finish',
+    'Style, Finish & Door',
     'View Your Design',
   ],
   inspiration: [
@@ -60,7 +61,12 @@ const createInitialForm = (): RoomEnclosureForm => ({
   finish: null,
   existing_condition: null,
   application_detected: false,
+  door_placement: null,
+  placement_openings: [],
   placement_path: null,
+  placement_draft_point: null,
+  placement_mode: 'opening_span',
+  placement_skip_tap: false,
 });
 
 export interface RoomEnclosureVisualizerState {
@@ -157,6 +163,7 @@ export function useRoomEnclosureVisualizerState(): RoomEnclosureVisualizerState 
         application: item.payload.application,
         style: item.payload.style,
         finish: item.payload.finish,
+        door_placement: item.payload.door_placement ?? null,
       }));
     }
   }, []);
@@ -189,7 +196,7 @@ export function useRoomEnclosureVisualizerState(): RoomEnclosureVisualizerState 
       }
       case 3:
         if (form.mode === 'configure') {
-          return form.style !== null && form.finish !== null;
+          return form.style !== null && form.finish !== null && form.door_placement !== null;
         }
         return false;
       default:
@@ -250,8 +257,8 @@ export function useRoomEnclosureVisualizerState(): RoomEnclosureVisualizerState 
 
   const payload = useMemo(() => buildRoomEnclosurePayload(form, sessionId), [form, sessionId]);
   const promptInput = useMemo(
-    () => (payload ? buildRoomEnclosurePromptInput(payload, form.placement_path) : null),
-    [payload, form.placement_path]
+    () => (payload ? buildRoomEnclosurePromptInput(payload, getCompletedPlacementPaths(form)) : null),
+    [payload, form]
   );
 
   return {

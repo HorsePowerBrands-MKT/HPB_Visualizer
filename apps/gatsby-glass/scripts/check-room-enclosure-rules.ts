@@ -14,9 +14,12 @@ import {
   getRoomEnclosureValidationPrompt,
   validateRoomEnclosureSelections,
   isRoomEnclosureFormComplete,
+  isRoomEnclosurePlacementReady,
   isPlacementPathComplete,
+  isOpeningSpanComplete,
   placementWallCount,
   requiresPlacementPath,
+  getCompletedPlacementPaths,
   RoomEnclosureRuleViolationError,
   UNSUPPORTED_ENCLOSURE_TYPES,
   PLACEMENT_REFERENCE_DESCRIPTION,
@@ -43,13 +46,22 @@ const base: RoomEnclosureForm = {
   finish: 'matte_black',
   existing_condition: 'open_opening',
   application_detected: true,
+  door_placement: 'left',
+  placement_openings: [],
   placement_path: null,
+  placement_draft_point: null,
+  placement_mode: 'opening_span',
+  placement_skip_tap: false,
 };
-/** An L-shaped room: two glass walls meeting at a corner. */
+/** An L-shaped room footprint: two glass walls meeting at a corner. */
 const LINE = { points: [{ x: 0.1, y: 0.8 }, { x: 0.6, y: 0.78 }, { x: 0.6, y: 0.4 }] };
+const SPAN_A = { points: [{ x: 0.1, y: 0.8 }, { x: 0.6, y: 0.78 }] };
 const prompt = (form: RoomEnclosureForm) =>
   buildRoomEnclosurePrompt(
-    buildRoomEnclosurePromptInput(buildRoomEnclosurePayload(form, 'check')!, form.placement_path)
+    buildRoomEnclosurePromptInput(
+      buildRoomEnclosurePayload(form, 'check')!,
+      getCompletedPlacementPaths(form)
+    )
   );
 /** Same, without passing the drawn path through (older callers). */
 const prompt2 = (form: RoomEnclosureForm) =>
@@ -108,6 +120,8 @@ check('grid: grid door, hinges one stile, handle the other', gr.includes('DOOR (
 check('grid: no framed / frameless sections rendered', !gr.includes('FRAMED (hard style lock)') && !gr.includes('FRAMELESS (hard style lock)') && !gr.includes('DOOR (framed)') && !gr.includes('DOOR (frameless)'));
 check('grid: not on the unsupported list for this style', !gr.includes('divided-lite or grid-style glass: French doors'));
 check('grid: self-check covers the grid', gr.includes('Grid: does every panel AND the door carry the same grid'));
+check('grid: door grid closed at head and sill', gr.includes('DOOR GRID CLOSURE') && gr.includes('missing top/bottom grid segments at the door sill or head'));
+check('grid: self-check door grid closure item', gr.includes('6c. Grid door only'));
 check('grid: spec + summary name the style', gr.includes('enclosure_style: Grid') && formatRoomEnclosureSummary({ ...base, style: 'grid' }) === 'Wine Room • Grid • Matte Black');
 check('framed / frameless: a grid only when Grid is selected', fl.includes('a grid of panes on a Framed or Frameless enclosure') && fr.includes('(that is the separate Grid style)'));
 const sysGrid = buildRoomEnclosureSystemPrompt();
@@ -116,8 +130,9 @@ check('validation: grid accepted', validateRoomEnclosureSelections({ ...buildRoo
 
 // --- Dining room ----------------------------------------------------------------
 const dr = prompt({ ...base, application: 'dining_room' });
-check('dining room: placement rule rendered', dr.includes('DINING ROOM:') && dr.includes('The table, chairs, sideboard, rug and light fixture stay inside'));
-check('dining room: glass never through the furniture', dr.includes('The glass never runs through or in front of the table, chairs or sideboard'));
+check('dining room: label-only rule rendered', dr.includes('DINING ROOM (room type label only)') && dr.includes('NOT permission to replace the photographed interior'));
+check('dining room: forbid staged dining set', dr.includes('do NOT add a table, chairs, sideboard, chandelier'));
+check('dining room: catalog descriptor label-only', dr.includes('label only') && dr.includes('never stage a new dining set'));
 check('dining room: spec names the room', dr.includes('room_type: Dining Room'));
 check('dining room: other room types not rendered', !dr.includes('WINE ROOM:') && !dr.includes('ROOM / ALCOVE:'));
 check('validation: dining room accepted', validateRoomEnclosureSelections({ ...buildRoomEnclosurePayload({ ...base, application: 'dining_room' }, 'd')! }).length === 0);
@@ -134,6 +149,20 @@ check('door: swinging only, never sliding / barn', fl.includes('Never a sliding,
 check('self-check: door item', fl.includes('4. Is there exactly one obvious swinging glass door'));
 check('door: hinges on one edge, handle on the other', fl.includes('HINGE SIDE vs HANDLE SIDE') && fl.includes('Nothing else is on the latch edge') && fr.includes('HINGE SIDE vs HANDLE SIDE'));
 check('door: walk-through size, ~36 in', fl.includes('DOOR SIZE: a real walk-through door about 36 inches wide'));
+const doorLeft = prompt({ ...base, door_placement: 'left' });
+check('door placement: left consumer rule in prompt', doorLeft.includes('DOOR PLACEMENT (consumer selected LEFT)'));
+check('door placement: spec names position', doorLeft.includes('door: one swinging glass door') && doorLeft.includes('Left along the primary glass run'));
+check('validation: configure requires door placement', validateRoomEnclosureSelections({ ...buildRoomEnclosurePayload({ ...base, door_placement: null }, 'x')! as RoomEnclosurePayload }).some((i) => i.field === 'door_placement'));
+check('glass only: architecture rules present', fl.includes('GLASS ONLY: this edit installs clear glass'));
+check('glass only: self-check item', fl.includes('6d. Architecture:'));
+check('scene fidelity: same room, not showroom', fl.includes('SCENE FIDELITY: output_1 must be the SAME interior'));
+check('scene fidelity: self-check item', fl.includes('not a different room, layout or showroom'));
+check('door placement lock: finish must not move door', fl.includes('FINISH-ONLY EDITS: changing the hardware finish must NEVER move the door'));
+check('door placement lock: spec rules present', fl.includes('DOOR PLACEMENT (consumer selected'));
+const grAngled = prompt({ ...base, style: 'grid' });
+check('grid: angled corner alignment rule', grAngled.includes('ANGLED OR GABLED OPENINGS:'));
+check('glass: corner termination at back wall', fl.includes('CORNER TERMINATION:'));
+check('self-check: door placement stable on finish change', fl.includes('1b. Did the door stay in the ENCLOSURE_SPECIFICATION placement'));
 check('self-check: hinge side + door size item', fl.includes('4b. Are ALL of the door hinges'));
 
 // --- Glass: full height, full width -------------------------------------------
@@ -173,7 +202,12 @@ const glass = prompt({ ...base, existing_condition: 'existing_glass' });
 check('existing glass: replace along the same line', glass.includes('An existing glass enclosure or glass door is present'));
 // 'none' requires a drawn line (see requiresPlacementLine), so the prompt is
 // only ever assembled with one; the rule still names the no-line fallback.
-const unknown = prompt({ ...base, existing_condition: 'none', placement_path: LINE });
+const unknown = prompt({
+  ...base,
+  existing_condition: 'none',
+  placement_mode: 'room_footprint',
+  placement_path: LINE,
+});
 check('unknown condition: placement path decides, else infer the opening', unknown.includes('If a customer placement path is provided below, it decides the location') && unknown.includes('identify the single most logical opening') && unknown.includes('CUSTOMER PLACEMENT PATH'));
 
 // --- Preservation / target only ----------------------------------------------
@@ -215,12 +249,13 @@ check('configure: no inspiration rules rendered', !fl.includes('INSPIRATION RULE
 // --- Validation blocks unsupported selections --------------------------------
 const bad = {
   product: 'room_enclosure', mode: 'configure', application: 'wine_room', style: 'french_doors',
-  finish: 'matte_black', existing_condition: 'none', placement: 'inferred', session_id: 'x', catalog_version: '2026.11',
+  finish: 'matte_black', door_placement: 'left', existing_condition: 'none', placement: 'inferred',
+  placement_mode: 'opening_span', session_id: 'x', catalog_version: '2026.11',
 } as unknown as RoomEnclosurePayload;
 check('validation: unsupported style rejected', validateRoomEnclosureSelections(bad).some((i) => i.field === 'style'));
 check('validation: unsupported finish rejected', validateRoomEnclosureSelections({ ...bad, style: 'framed', finish: 'chrome' } as unknown as RoomEnclosurePayload).some((i) => i.field === 'finish'));
 check('validation: unsupported room type rejected', validateRoomEnclosureSelections({ ...bad, style: 'framed', application: 'bathroom' } as unknown as RoomEnclosurePayload).some((i) => i.field === 'application'));
-check('validation: configure requires style + finish', validateRoomEnclosureSelections({ ...bad, style: null, finish: null } as RoomEnclosurePayload).length === 2);
+check('validation: configure requires style + finish + door', validateRoomEnclosureSelections({ ...bad, style: null, finish: null, door_placement: null } as RoomEnclosurePayload).length === 3);
 check('validation: all five finishes accepted', ROOM_ENCLOSURE_FINISH_ORDER.every((f) => validateRoomEnclosureSelections({ ...bad, style: 'framed', finish: f } as RoomEnclosurePayload).length === 0));
 check('validation: inspiration allows nulls', validateRoomEnclosureSelections({ ...bad, mode: 'inspiration', style: null, finish: null } as RoomEnclosurePayload).length === 0);
 let threw = false;
@@ -237,50 +272,70 @@ check('validation prompt: detects existing condition + room type', val.includes(
 check('validation prompt: rejects bathrooms and outdoor-only scenes', val.includes('A bathroom, shower, or tub') && val.includes('Purely an outdoor scene'));
 check('summary: configure', formatRoomEnclosureSummary(base) === 'Wine Room • Frameless • Matte Black');
 check('summary: inspiration without overrides', formatRoomEnclosureSummary({ mode: 'inspiration', application: 'under_stair' }) === 'Under-Stair Nook • Inspiration');
-check('template: visualization version 1.3.0', roomEnclosureVisualizationTemplate.version === '1.3.0');
+check('template: visualization version 1.4.0', roomEnclosureVisualizationTemplate.version === '1.4.0');
 
 // --- Customer placement path ---------------------------------------------------
-const drawn = prompt({ ...base, placement_path: LINE });
+const drawn = prompt({
+  ...base,
+  placement_mode: 'room_footprint',
+  placement_path: LINE,
+});
 check('placement: drawn path renders the placement section', drawn.includes('CUSTOMER PLACEMENT PATH (authoritative for location):') && drawn.includes('BRIGHT MAGENTA PATH'));
-check('placement: one glass wall per segment, corners where segments meet', drawn.includes('Each segment is ONE straight full-height glass wall') && drawn.includes('the glass walls meet at a corner'));
+check('placement: polygon bounds rule', drawn.includes('PLACEMENT POLYGON BOUNDS:'));
+check('placement: one glass wall per segment', drawn.includes('Each segment is ONE straight full-height glass wall'));
 check('placement: path overrides the inferred opening, no walls added or dropped', drawn.includes('The path overrides any opening you would otherwise infer') && drawn.includes('do not add walls the path does not show'));
 check('placement: magenta path never rendered', drawn.includes('The output contains NO magenta, pink or purple line') && drawn.includes('9. Is there any magenta, pink or purple line'));
-check('placement: glass touches the floor at the dots, never set back', drawn.includes('EXACT POSITION: each corner dot is the exact point') && drawn.includes('the glass stands in front of it, on the path'));
-check('placement: traced outlines are edges, not walls', drawn.includes('TRACED OUTLINES:') && drawn.includes('A traced segment never becomes an extra glass wall'));
+check('placement: glass touches the floor at the dots, never set back', drawn.includes('EXACT POSITION: each corner dot is the exact point') && drawn.includes('The bottom edge of the glass touches the floor exactly at the dots'));
+check('placement: traced outlines are edges, not walls', drawn.includes('TRACED OUTLINES:') && drawn.includes('the customer traced the EDGE of the glass'));
 check('placement: corners in words rendered', drawn.includes('PLACEMENT PATH IN WORDS') && drawn.includes('2 segments through 3 corners') && drawn.includes('corner 1 at 10% from the left edge and 80% down'));
+const twoSpan = prompt({ ...base, placement_openings: [SPAN_A, { points: [{ x: 0.2, y: 0.5 }, { x: 0.55, y: 0.52 }] }] });
+check('placement: two opening spans section', twoSpan.includes('TWO OPENINGS:') && twoSpan.includes('second opening is fixed glass panels only'));
+check('placement: opening span mode rules', twoSpan.includes('OPENING SPAN PLACEMENT:'));
+check('placement: independent segments in rules', drawn.includes('OPENING SPAN MODE'));
 check('placement: no corners section without a path', !fl.includes('PLACEMENT PATH IN WORDS'));
 check('placement: corners text empty for no / one-point path', describePlacementCorners(null) === '' && describePlacementCorners([LINE.points[0]]) === '');
 check('placement: no corners without the path arg', !prompt2({ ...base, placement_path: LINE }).includes('PLACEMENT PATH IN WORDS'));
-check('placement: spec names the drawn path', drawn.includes('placement: customer-drawn floor path, one glass wall per segment'));
+check('placement: spec names the drawn path', drawn.includes('placement: customer-drawn room footprint path'));
 check('placement: no path → no placement section', !fl.includes('CUSTOMER PLACEMENT PATH') && fl.includes('placement: inferred from the opening in input_1'));
 check('self-check: placement item', drawn.includes('8. If a customer placement path was provided') && drawn.includes('no walls added or dropped'));
-const openFloor = prompt({ ...base, existing_condition: 'open_floor', placement_path: LINE });
+const openFloor = prompt({
+  ...base,
+  existing_condition: 'open_floor',
+  placement_mode: 'room_footprint',
+  placement_path: LINE,
+});
 check('open floor: create the room, a wall on every segment', openFloor.includes('The area is OPEN FLOOR') && openFloor.includes('CREATE the room') && openFloor.includes('EVERY segment of the customer placement path'));
 check('open floor: open-opening rule not rendered', !openFloor.includes('The space is OPEN (no wall'));
 check('open floor: placement section rendered', openFloor.includes('CUSTOMER PLACEMENT PATH'));
 check(
-  'placement: required for open floor / unknown, optional otherwise',
+  'placement: required for open floor / unknown, optional while validation pending',
   requiresPlacementPath('open_floor') &&
     requiresPlacementPath('none') &&
-    requiresPlacementPath(null) &&
+    !requiresPlacementPath(null) &&
     !requiresPlacementPath('open_opening') &&
     !requiresPlacementPath('existing_partition') &&
-    !requiresPlacementPath('existing_glass')
+    !requiresPlacementPath('existing_glass') &&
+    !requiresPlacementPath('open_floor', true)
 );
+check('placement: null condition ready without path', isRoomEnclosurePlacementReady({ ...base, existing_condition: null }));
 check('path: two corners = one wall, three = two walls', placementWallCount({ points: LINE.points.slice(0, 2) }) === 1 && placementWallCount(LINE) === 2 && placementWallCount(null) === 0);
 check('path: a single tapped corner is incomplete', !isPlacementPathComplete({ points: [LINE.points[0]] }));
 check('path: a segment shorter than the minimum is incomplete', !isPlacementPathComplete({ points: [{ x: 0.5, y: 0.5 }, { x: 0.51, y: 0.5 }] }));
 check('path: the L-shaped fixture is complete', isPlacementPathComplete(LINE));
 check('form: open floor without a path is incomplete', !isRoomEnclosureFormComplete({ ...base, existing_condition: 'open_floor' }));
-check('form: open floor with a path is complete', isRoomEnclosureFormComplete({ ...base, existing_condition: 'open_floor', placement_path: LINE }));
+check('form: open floor with a path is complete', isRoomEnclosureFormComplete({ ...base, existing_condition: 'open_floor', placement_mode: 'room_footprint', placement_path: LINE }));
 check('form: unknown condition without a path is incomplete', !isRoomEnclosureFormComplete({ ...base, existing_condition: 'none' }));
 check('form: bounded opening needs no path', isRoomEnclosureFormComplete(base));
-check('form: a half-drawn path blocks even when optional', !isRoomEnclosureFormComplete({ ...base, placement_path: { points: [LINE.points[0]] } }));
+check('form: a half-drawn path blocks even when optional', !isRoomEnclosureFormComplete({ ...base, placement_openings: [{ points: [SPAN_A.points[0]] }] }));
+check('form: a tapped first corner blocks until finished', !isRoomEnclosureFormComplete({ ...base, placement_draft_point: SPAN_A.points[0] }));
+check('form: skip tap allows open floor without path', isRoomEnclosureFormComplete({ ...base, existing_condition: 'open_floor', placement_skip_tap: true }));
+check('opening span: two points is complete', isOpeningSpanComplete(SPAN_A));
 check('form: inspiration mode still needs the path on open floor', !isRoomEnclosureFormComplete({ ...base, mode: 'inspiration', style: null, finish: null, existing_condition: 'open_floor' }));
-check('reference description: placement only, path never reproduced', PLACEMENT_REFERENCE_DESCRIPTION.includes('Do NOT reproduce the magenta path'));
+check('reference description: placement only, path never reproduced', PLACEMENT_REFERENCE_DESCRIPTION.includes('Do NOT reproduce magenta marks'));
 check('reference description: black-and-white copy, not a canvas', PLACEMENT_REFERENCE_DESCRIPTION.includes('NOT A CANVAS') && PLACEMENT_REFERENCE_DESCRIPTION.includes('black-and-white copy of input_1'));
-check('validation prompt: detects open floor', val.includes("'open_floor'") && val.includes("use 'open_floor' only when nothing frames it"));
+check('validation prompt: detects open floor', val.includes("'open_floor'") && val.includes("use 'open_floor' only when nothing frames the area to enclose"));
 check('validation prompt: a plain room is valid', val.includes('Any ordinary interior room') && val.includes('Never reject an interior photo for lacking a staircase, balcony, edge, nook or opening'));
+check('validation prompt: dining doorways prefer open_opening', val.includes('dining rooms and multi-use spaces') && val.includes('prefer \'open_opening\' over \'none\''));
 
 // --- No unresolved placeholders ---------------------------------------------
 for (const [n, p] of [['frameless', fl], ['framed', fr], ['insp', insp], ['under_stair', us], ['drawn', drawn], ['open_floor', openFloor], ['grid', gr], ['dining_room', dr]] as const) {
