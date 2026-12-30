@@ -30,6 +30,8 @@ import {
   PLACEMENT_ROOM_FOOTPRINT_RULES,
   GLASS_ONLY_ARCHITECTURE_RULES,
   DOOR_PLACEMENT_RULES,
+  DOOR_PLACEMENT_LOCK_RULES,
+  SCENE_FIDELITY_RULES,
   APPLICATION_RULES,
   INSPIRATION_STYLE_MAPPING,
   INSPIRATION_FINISH_MAPPING,
@@ -122,6 +124,7 @@ export const roomEnclosureVisualizationTemplate: PromptTemplate = {
       content: [
         'PRESERVATION:',
         ...PRESERVATION_RULES,
+        ...SCENE_FIDELITY_RULES,
         ...BACKGROUND_GLASS_PRESERVATION_RULES,
         ...GLASS_ONLY_ARCHITECTURE_RULES,
         '- Output pixel dimensions and aspect ratio must match input_1 exactly.',
@@ -346,7 +349,7 @@ export const roomEnclosureVisualizationTemplate: PromptTemplate = {
     {
       id: 'door',
       type: 'hardware_specifications',
-      content: ['DOOR (mandatory for every render):', ...DOOR_RULES],
+      content: ['DOOR (mandatory for every render):', ...DOOR_RULES, ...DOOR_PLACEMENT_LOCK_RULES],
       children: [
         {
           id: 'door_placement_left',
@@ -459,7 +462,8 @@ export const roomEnclosureVisualizationTemplate: PromptTemplate = {
         '- This is a design visualization, not an engineered drawing. Keep heights, panel widths and door size plausible; exact engineering is confirmed later by the local Gatsby Glass team.',
         '',
         'SELF-CHECK BEFORE OUTPUT:',
-        '1. Is the output the same space as input_1 with the same viewpoint, crop and surroundings?',
+        '1. Is the output the SAME photographed space as input_1 — not a different room, layout or showroom — with the same viewpoint, crop, walls and furnishings?',
+        '1b. Did the door stay in the ENCLOSURE_SPECIFICATION placement when only the finish changed? If the door moved, redo.',
         '2. Is the new glass enclosure clearly visible across the correct opening — full height, full width, tight to the floor, walls and ceiling — and nowhere else?',
         '3. Is exactly ONE style used (slim FRAMED, FRAMELESS or GRID) on every panel and the door, with ONE finish on all hardware?',
         '4. Is there exactly one obvious swinging glass door with visible hinges and a handle at the natural entry (a pair only for a very wide opening)? No sliding, barn or folding door?',

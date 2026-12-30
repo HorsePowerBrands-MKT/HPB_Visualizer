@@ -160,6 +160,7 @@ export const STYLE_RULES: Record<RoomEnclosureStyle, StyleRuleSet> = {
     must: [
       '- Every fixed glass panel sits inside a slim metal frame in the selected finish (one continuous perimeter frame along the floor, the head and both side jambs, with a vertical mullion at every panel joint and corner), AND thin flat metal grid bars in the same finish divide each panel into a regular grid of rectangular panes: the steel-window / divided-lite look.',
       '- ONE GRID across the whole enclosure: every panel and the door use the same pattern. The horizontal bars sit at the same heights on every panel and on the door, so each horizontal grid line runs straight and level across the entire enclosure; vertical bars are evenly spaced within each panel.',
+      '- ANGLED OR GABLED OPENINGS: where the opening or ceiling is raked, peaked or turns a corner, the frame and grid follow the real wall and ceiling lines in input_1 — horizontal grid bars stay level across the run, but panel tops may step or rake to meet the soffit; never leave a floating rectangle that ignores an angled corner jamb.',
       '- The door has its own matching frame on all four sides and carries the same grid as the fixed panels; it reads as part of the same system.',
       '- DOOR GRID CLOSURE: the horizontal grid bars on the door leaf terminate at the door top and bottom frame rails with the same bar thickness as the field panels — the vertical grid lines continue through the door; never leave an open "U" or missing grid segment at the sill or head of the door.',
       '- TRANSOM: where a fixed glass panel sits above the door, a horizontal frame member runs across the head of the door and the transom carries the same grid.',
@@ -195,6 +196,11 @@ export const DOOR_PLACEMENT_RULES: Record<RoomEnclosureDoorPlacement, readonly s
   ],
 };
 
+/** Reinforces consumer door placement across regenerations (QA: door moved when finish changed). */
+export const DOOR_PLACEMENT_LOCK_RULES: readonly string[] = [
+  '- When door placement (left / center / right) appears in the ENCLOSURE_SPECIFICATION, treat it as fixed for this edit. Regenerating with a different finish still uses the same door jamb position and swing geometry.',
+];
+
 /** The operable door every enclosure needs, independent of style. */
 export const DOOR_RULES: readonly string[] = [
   '- Include EXACTLY ONE operable glass door (a pair of doors only when the opening is wider than about 8 feet). When the ENCLOSURE_SPECIFICATION names a door placement (left / center / right), obey it on the primary glass wall. Otherwise place the door at the most logical pedestrian approach into the enclosed space and aligned with the existing circulation path. The door must read visually as operable (hinges and handle visible) and distinct from the fixed panels.',
@@ -209,12 +215,14 @@ export const GLASS_RULES: readonly string[] = [
   '- GLASS: clear, low-iron look (only a faint green edge), completely transparent so everything inside the enclosure stays visible. No tint, smoke, frost, reeding, pattern or mirror. Subtle realistic reflections and edge highlights only.',
   '- HEIGHT: full height — from the floor to the ceiling (or to the underside of the stair / soffit) with no gap at the top and no gap at the floor. Never a half-height or counter-height partition.',
   '- COVERAGE: the enclosure closes the ENTIRE open side(s) of the space being enclosed — the full width of the opening, tight to the walls on both ends. No gap between the glass and the wall, floor or ceiling.',
+  '- CORNER TERMINATION: where a glass run meets a perpendicular wall, column or existing corner, the glass lands flush against that surface with no visible daylight gap — the side wall runs all the way to the back wall.',
 ];
 
 /** The selected finish is applied to every piece of visible hardware. */
 export const FINISH_RULES: readonly string[] = [
   '- Apply the selected finish consistently to ALL visible enclosure hardware: the frame and mullions (framed), the frame and grid bars (grid) or the clamps (frameless), the door hinges or pivots, and the door handle. ONE finish only — never mixed metals.',
   '- An explicit finish selection overrides any finish shown in an inspiration image.',
+  '- FINISH-ONLY EDITS: changing the hardware finish must NEVER move the door, change door width, add or remove panels, or alter placement. Door position stays locked to the ENCLOSURE_SPECIFICATION door placement and the same opening geometry as the prior render.',
 ];
 
 /**
@@ -226,6 +234,17 @@ export const PRESERVATION_RULES: readonly string[] = [
   '- Preserve the flooring, walls, ceiling, trim, stairs, windows, doors elsewhere, lighting, furniture, wine racks, bottles, shelving, cabinetry, decor and ALL surrounding elements exactly as shown. Do not add people.',
   '- Do not add, remove, move or restyle wine racks, bottles, shelving, furniture or lighting to "furnish" the enclosure. The glass closes off the space as it is in input_1.',
   '- Do not move, remove, add, recolor or redesign unrelated objects or surfaces. Do not alter camera viewpoint, crop, architecture, flooring or lighting to accommodate the enclosure.',
+];
+
+/**
+ * The output must be the same photograph with glass added — never a staged re-render
+ * of a different room (QA: dining room replaced entirely).
+ */
+export const SCENE_FIDELITY_RULES: readonly string[] = [
+  '- SCENE FIDELITY: output_1 must be the SAME interior as input_1 — same room identity, same wall positions and colors, same ceiling shape, same windows and doorways, same furniture layout and décor, same camera position, lens, crop and aspect ratio. Never generate a new room, a showroom vignette, or a catalog scene that merely resembles the application type (dining room, office, etc.).',
+  '- FORBIDDEN (common failure): replacing a living room, sunroom, or multi-use nook with a different dining room layout (new table, new chandelier, new sideboard, different window arrangement) while keeping only the camera angle vaguely similar.',
+  '- If the consumer selected a room type (wine room, dining room, home office), use it only to decide WHERE the glass goes and how the door aligns — not to replace walls, flooring, lighting or furnishings.',
+  '- FORBIDDEN: swapping the photographed space for a different layout, adding or removing entire walls to “complete” a floor plan, or extending glass into areas that were drywall in input_1 unless a traced opening span or explicit partition replacement rule covers that exact line.',
 ];
 
 /**
@@ -291,6 +310,7 @@ export const PLACEMENT_PATH_RULES: readonly string[] = [
   "- A black-and-white reference copy of input_1 follows with BRIGHT MAGENTA PATH(S) drawn on the floor: straight segment(s) with a dot at every corner. The path(s) are the customer's instruction for WHERE the glass stands.",
   '- OPENING SPAN MODE (default): each separate magenta segment (exactly two corner dots, not chained into an L or U) is ONE independent full-height glass wall across that doorway or open side only. Do NOT connect separate magenta segments into one perimeter room unless placement_mode is room_footprint.',
   '- When TWO independent segments appear, install glass on each span only; do NOT add extra walls to close a full room perimeter between unrelated doorways. The secondary span is fixed panels only; EXACTLY ONE door on the primary span per door placement rules.',
+  '- PLACEMENT POLYGON BOUNDS: when the consumer drew a closed outline on the photo, install glass ONLY within that outline on that wall plane — never extend glazing across the full landing, past the railing, or across an entire open side if the outline covered a single rectangular opening.',
   '- ROOM FOOTPRINT MODE: when placement_mode is room_footprint, one connected magenta path (L or U on the floor) means create the new room along EVERY segment — same as open-floor behavior.',
   "- Each segment is ONE straight full-height glass wall: its bottom edge runs exactly along that segment, at the same position and in the same perspective as in input_1, and the panels rise vertically from it to the ceiling (or the stair underside).",
   '- EXACT POSITION: each corner dot is the exact point where the glass meets the floor. The bottom edge of the glass touches the floor exactly at the dots. Do NOT push the glass back toward the far wall or add glass where no segment was drawn.',
@@ -363,8 +383,9 @@ export const APPLICATION_RULES: Record<RoomEnclosureApplication, readonly string
     '- HOME OFFICE: a full-height glass wall across the open side of the workspace, with the door at the natural entry point. The desk, chair, shelving and equipment stay inside, exactly as photographed, and remain visible through the glass.',
   ],
   dining_room: [
-    '- DINING ROOM: a full-height glass wall across the open side or the doorway of the dining room, with the door at the natural entry from the adjoining room. The table, chairs, sideboard, rug and light fixture stay inside, exactly as photographed, and remain fully visible through the glass.',
-    '- The glass never runs through or in front of the table, chairs or sideboard; if the opening is partly blocked by furniture, the glass stands on the room side of the opening line and the furniture stays where it is.',
+    '- DINING ROOM (room type label only): the consumer labeled the space as a dining room — use this ONLY to choose which opening to close and where the door goes. It is NOT permission to replace the photographed interior with a different dining room, stage new furniture, or swap a living room / sunroom / nook for a formal dining set.',
+    '- Preserve EVERY object visible in input_1: furniture, plants, décor, windows and flooring stay exactly as photographed. If no dining table and chairs are already in input_1, do NOT add a table, chairs, sideboard, chandelier or plants.',
+    '- When a dining table and chairs ARE already in input_1, they stay in place and remain visible through the glass; the glass never runs through or in front of them.',
   ],
   other_room: [
     '- ROOM / ALCOVE: a full-height glass wall across the open side (or the doorway) of the space, with one door at the natural entry point. Everything inside the space stays exactly as photographed and remains visible through the glass.',

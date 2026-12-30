@@ -129,8 +129,9 @@ check('validation: grid accepted', validateRoomEnclosureSelections({ ...buildRoo
 
 // --- Dining room ----------------------------------------------------------------
 const dr = prompt({ ...base, application: 'dining_room' });
-check('dining room: placement rule rendered', dr.includes('DINING ROOM:') && dr.includes('The table, chairs, sideboard, rug and light fixture stay inside'));
-check('dining room: glass never through the furniture', dr.includes('The glass never runs through or in front of the table, chairs or sideboard'));
+check('dining room: label-only rule rendered', dr.includes('DINING ROOM (room type label only)') && dr.includes('NOT permission to replace the photographed interior'));
+check('dining room: forbid staged dining set', dr.includes('do NOT add a table, chairs, sideboard, chandelier'));
+check('dining room: catalog descriptor label-only', dr.includes('label only') && dr.includes('never stage a new dining set'));
 check('dining room: spec names the room', dr.includes('room_type: Dining Room'));
 check('dining room: other room types not rendered', !dr.includes('WINE ROOM:') && !dr.includes('ROOM / ALCOVE:'));
 check('validation: dining room accepted', validateRoomEnclosureSelections({ ...buildRoomEnclosurePayload({ ...base, application: 'dining_room' }, 'd')! }).length === 0);
@@ -153,6 +154,14 @@ check('door placement: spec names position', doorLeft.includes('door: one swingi
 check('validation: configure requires door placement', validateRoomEnclosureSelections({ ...buildRoomEnclosurePayload({ ...base, door_placement: null }, 'x')! as RoomEnclosurePayload }).some((i) => i.field === 'door_placement'));
 check('glass only: architecture rules present', fl.includes('GLASS ONLY: this edit installs clear glass'));
 check('glass only: self-check item', fl.includes('6d. Architecture:'));
+check('scene fidelity: same room, not showroom', fl.includes('SCENE FIDELITY: output_1 must be the SAME interior'));
+check('scene fidelity: self-check item', fl.includes('not a different room, layout or showroom'));
+check('door placement lock: finish must not move door', fl.includes('FINISH-ONLY EDITS: changing the hardware finish must NEVER move the door'));
+check('door placement lock: spec rules present', fl.includes('DOOR PLACEMENT (consumer selected'));
+const grAngled = prompt({ ...base, style: 'grid' });
+check('grid: angled corner alignment rule', grAngled.includes('ANGLED OR GABLED OPENINGS:'));
+check('glass: corner termination at back wall', fl.includes('CORNER TERMINATION:'));
+check('self-check: door placement stable on finish change', fl.includes('1b. Did the door stay in the ENCLOSURE_SPECIFICATION placement'));
 check('self-check: hinge side + door size item', fl.includes('4b. Are ALL of the door hinges'));
 
 // --- Glass: full height, full width -------------------------------------------
@@ -271,6 +280,7 @@ const drawn = prompt({
   placement_path: LINE,
 });
 check('placement: drawn path renders the placement section', drawn.includes('CUSTOMER PLACEMENT PATH (authoritative for location):') && drawn.includes('BRIGHT MAGENTA PATH'));
+check('placement: polygon bounds rule', drawn.includes('PLACEMENT POLYGON BOUNDS:'));
 check('placement: one glass wall per segment', drawn.includes('Each segment is ONE straight full-height glass wall'));
 check('placement: path overrides the inferred opening, no walls added or dropped', drawn.includes('The path overrides any opening you would otherwise infer') && drawn.includes('do not add walls the path does not show'));
 check('placement: magenta path never rendered', drawn.includes('The output contains NO magenta, pink or purple line') && drawn.includes('9. Is there any magenta, pink or purple line'));

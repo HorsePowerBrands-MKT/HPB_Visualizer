@@ -733,7 +733,7 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
 
   return (
     <div className="mx-auto">
-      <GeneratingOverlay visible={loading} />
+      <GeneratingOverlay visible={loading} variant="room_enclosure" />
 
       <VisualizerChrome
         onChangeProduct={onChangeProduct}

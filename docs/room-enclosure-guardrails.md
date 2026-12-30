@@ -74,7 +74,8 @@ thing; the rule check fails if the frameless prompt mentions a U-channel.
 
 - `GLASS_RULES` — clear low-iron look, no tint/frost/reeding; full height
   with no gap at the floor or ceiling; closes the entire open side(s) of the
-  space tight to the walls.
+  space tight to the walls; corner runs terminate flush at perpendicular walls
+  (no gap at the back corner).
 - `DOOR_RULES` — exactly one operable swinging glass door (a pair only for
   openings wider than ~8 ft), same style and finish; never a sliding,
   bypass, barn, pocket or folding door. **Hinge side vs handle side:** all
@@ -184,6 +185,14 @@ selected finish or reframed. Rendered in the user prompt, the system prompt
 with no mask, so drift is possible on busy scenes with several glass
 elements. If it shows up in QA, the next step is a validator-detected target
 description or a mask-based edit, not more prompt text.
+
+`SCENE_FIDELITY_RULES` and `GLASS_ONLY_ARCHITECTURE_RULES` add QA round 2
+guardrails: the output must stay the same photographed room (never a staged
+replacement dining room or showroom), and glass installs only on traced
+opening spans or the single inferred opening — no extra walls, drywall
+removal, or second doors on secondary spans. `FINISH_RULES` and
+`DOOR_PLACEMENT_LOCK_RULES` lock door position when the consumer changes
+finish on the result page.
 
 ## Unsupported enclosure types (never rendered)
 

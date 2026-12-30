@@ -64,7 +64,7 @@ export const roomEnclosureApplications: Record<RoomEnclosureApplication, RoomEnc
       details:
         'Glass walls and a glass door close off your dining room for quiet dinners and entertaining, while keeping it bright and open to the rest of the home.',
       promptDescriptor:
-        'a dining room: the glass enclosure closes the open side or doorway of the dining room with a full-height glass wall and a glass door, so the table, chairs, sideboard and light fixture stay fully visible through clear glass',
+        'a dining room (label only): the glass enclosure closes the chosen opening with a full-height glass wall and a glass door; keep the exact furniture and layout already visible in the photo — never stage a new dining set or replace a living/sunroom scene',
     },
     other_room: {
       name: 'Other Room',
