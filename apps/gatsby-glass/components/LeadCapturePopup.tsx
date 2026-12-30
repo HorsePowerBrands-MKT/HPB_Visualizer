@@ -3,19 +3,25 @@
 import React, { useState } from 'react';
 import { X, Loader2, Check, AlertCircle } from 'lucide-react';
 import type { LeadProductConfig } from '@repo/types';
+import type { ShowerLeadSelection } from '../lib/formatShowerSummary';
 import { Button } from './ui/Button';
 import { Input } from './ui/Input';
 import { Label } from './ui/Label';
 import { Card, CardHeader, CardTitle, CardContent } from './ui/Card';
 import { RadioGroup, RadioGroupItem } from './ui/RadioGroup';
 import { useLegalModal } from './legal/LegalModalProvider';
+import {
+  PRODUCT_MODULE_ORDER,
+  PRODUCT_MODULE_LABELS,
+  LEAD_SOURCE_BY_PRODUCT,
+  type VisualizerProductModule,
+} from '../lib/productModules';
 
-type PopupProduct = 'shower' | 'railing';
+type PopupProduct = VisualizerProductModule;
 
-const PRODUCT_OPTIONS: { value: PopupProduct; label: string }[] = [
-  { value: 'shower', label: 'Shower Door' },
-  { value: 'railing', label: 'Glass Railing' },
-];
+const PRODUCT_OPTIONS: { value: PopupProduct; label: string }[] = PRODUCT_MODULE_ORDER.map(
+  (value) => ({ value, label: PRODUCT_MODULE_LABELS[value] })
+);
 
 interface LeadCapturePopupProps {
   isOpen: boolean;
@@ -25,12 +31,15 @@ interface LeadCapturePopupProps {
   /**
    * Product module the popup fired from. Preselects the "What are you
    * designing?" choice; the consumer can switch it. The final choice decides
-   * the lead's product, source and the CRM lead type (POP vs POP-R).
+   * the lead's product, source and the CRM lead type (POP vs POP-R, ...).
    */
   defaultProduct: PopupProduct;
-  /** Railing-only context forwarded when the consumer keeps "Glass Railing". */
+  /** Human-readable selections for the active product module. */
   productSummary?: string;
+  /** Railing-only structured context when the consumer keeps "Glass Railing". */
   productConfig?: LeadProductConfig;
+  /** Shower / room-enclosure selections when the consumer keeps "Shower Door". */
+  showerSelections?: ShowerLeadSelection;
   sessionId?: string;
 }
 
@@ -61,6 +70,7 @@ export const LeadCapturePopup: React.FC<LeadCapturePopupProps> = ({
   defaultProduct,
   productSummary,
   productConfig,
+  showerSelections,
   sessionId,
 }) => {
   const { openPrivacyPolicy } = useLegalModal();
@@ -135,12 +145,23 @@ export const LeadCapturePopup: React.FC<LeadCapturePopupProps> = ({
           phone: phoneDigits || undefined,
           zipCode: formData.zipCode.replace(/[^\d-]/g, ''),
           product,
-          source:
-            product === 'railing' ? 'Gatsby Glass Railing Visualizer' : 'Gatsby Glass Visualizer',
-          // Railing selections only travel when the consumer confirms the
-          // railing choice; a switch to Shower Door drops them.
-          ...(product === 'railing' && product === defaultProduct
+          source: LEAD_SOURCE_BY_PRODUCT[product],
+          // Module-specific selections only travel when the consumer keeps the
+          // product the popup fired in; switching products drops them.
+          ...(product !== 'shower' && product === defaultProduct
             ? { productSummary, productConfig, sessionId }
+            : {}),
+          ...(product === 'shower' && product === defaultProduct
+            ? {
+                productSummary,
+                sessionId,
+                mode: showerSelections?.mode,
+                doorType: showerSelections?.enclosure_type,
+                trackPreference: showerSelections?.track_preference,
+                hardware: showerSelections?.hardware_finish,
+                handleStyle: showerSelections?.handle_style,
+                showerShape: showerSelections?.shower_shape,
+              }
             : {}),
           leadType: 'POP',
           tcpaConsent: tcpaRequired ? tcpaConsent : undefined,

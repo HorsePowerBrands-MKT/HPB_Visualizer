@@ -623,7 +623,7 @@ export const GatsbyRailingVisualizer: React.FC<GatsbyRailingVisualizerProps> = (
 
   return (
     <div className="mx-auto">
-      <GeneratingOverlay visible={loading} />
+      <GeneratingOverlay visible={loading} variant="railing" />
 
       <VisualizerChrome
         onChangeProduct={onChangeProduct}
