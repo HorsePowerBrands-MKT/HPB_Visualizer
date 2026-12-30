@@ -222,7 +222,7 @@ export const GLASS_RULES: readonly string[] = [
 export const FINISH_RULES: readonly string[] = [
   '- Apply the selected finish consistently to ALL visible enclosure hardware: the frame and mullions (framed), the frame and grid bars (grid) or the clamps (frameless), the door hinges or pivots, and the door handle. ONE finish only — never mixed metals.',
   '- An explicit finish selection overrides any finish shown in an inspiration image.',
-  '- FINISH-ONLY EDITS: changing the hardware finish must NEVER move the door, change door width, add or remove panels, or alter placement. Door position stays locked to the ENCLOSURE_SPECIFICATION door placement and the same opening geometry as the prior render.',
+  '- FINISH-ONLY EDITS: changing the hardware finish must NEVER move the door, change door width, add or remove panels, or alter placement. Door position stays locked to the ENCLOSURE_SPECIFICATION door placement and the same opening geometry whichever finish is selected.',
 ];
 
 /**
@@ -385,7 +385,7 @@ export const APPLICATION_RULES: Record<RoomEnclosureApplication, readonly string
   dining_room: [
     '- DINING ROOM (room type label only): the consumer labeled the space as a dining room — use this ONLY to choose which opening to close and where the door goes. It is NOT permission to replace the photographed interior with a different dining room, stage new furniture, or swap a living room / sunroom / nook for a formal dining set.',
     '- Preserve EVERY object visible in input_1: furniture, plants, décor, windows and flooring stay exactly as photographed. If no dining table and chairs are already in input_1, do NOT add a table, chairs, sideboard, chandelier or plants.',
-    '- When a dining table and chairs ARE already in input_1, they stay in place and remain visible through the glass; the glass never runs through or in front of them.',
+    '- When a dining table and chairs ARE already in input_1, they stay in place and remain visible through the glass; the glass never runs through or in front of them. If furniture partly blocks the opening, the glass stands on the room side of the opening line and the furniture stays where it is.',
   ],
   other_room: [
     '- ROOM / ALCOVE: a full-height glass wall across the open side (or the doorway) of the space, with one door at the natural entry point. Everything inside the space stays exactly as photographed and remains visible through the glass.',
