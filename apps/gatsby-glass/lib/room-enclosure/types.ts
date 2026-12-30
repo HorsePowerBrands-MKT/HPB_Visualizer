@@ -102,6 +102,8 @@ export interface RoomEnclosureForm {
    * `room_footprint` (typically under-stair / open floor).
    */
   placement_path: RoomEnclosurePlacementPath | null;
+  /** First corner of an opening span still waiting for its second tap. */
+  placement_draft_point: RoomEnclosurePlacementPoint | null;
   placement_mode: RoomEnclosurePlacementMode;
   /**
    * When true, skip tap placement and use inferred opening (`placement:

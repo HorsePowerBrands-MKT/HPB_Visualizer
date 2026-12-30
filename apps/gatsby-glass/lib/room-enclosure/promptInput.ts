@@ -35,6 +35,7 @@ export const hasIncompletePlacementDrawing = (form: RoomEnclosureForm): boolean 
     if (!path) return false;
     return path.points.length > 0 && !isPlacementPathComplete(path);
   }
+  if (form.placement_draft_point) return true;
   for (const opening of form.placement_openings) {
     if (opening.points.length > 0 && !isOpeningSpanComplete(opening)) return true;
   }

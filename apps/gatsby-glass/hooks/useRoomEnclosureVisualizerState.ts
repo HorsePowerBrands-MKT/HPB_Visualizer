@@ -64,6 +64,7 @@ const createInitialForm = (): RoomEnclosureForm => ({
   door_placement: null,
   placement_openings: [],
   placement_path: null,
+  placement_draft_point: null,
   placement_mode: 'opening_span',
   placement_skip_tap: false,
 });
@@ -162,7 +163,7 @@ export function useRoomEnclosureVisualizerState(): RoomEnclosureVisualizerState 
         application: item.payload.application,
         style: item.payload.style,
         finish: item.payload.finish,
-        door_placement: item.payload.door_placement,
+        door_placement: item.payload.door_placement ?? null,
       }));
     }
   }, []);

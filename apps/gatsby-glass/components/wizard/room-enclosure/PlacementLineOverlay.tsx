@@ -26,6 +26,9 @@ interface PlacementLineOverlayProps {
   mode: RoomEnclosurePlacementMode;
   openings: RoomEnclosurePlacementPath[];
   footprintPath: RoomEnclosurePlacementPath | null;
+  /** First corner of an opening span that still needs its second tap. */
+  draftPoint: RoomEnclosurePlacementPoint | null;
+  onDraftPointChange: (point: RoomEnclosurePlacementPoint | null) => void;
   onOpeningsChange: (openings: RoomEnclosurePlacementPath[]) => void;
   onFootprintPathChange: (path: RoomEnclosurePlacementPath | null) => void;
   hint: string;
@@ -52,6 +55,8 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
   mode,
   openings,
   footprintPath,
+  draftPoint,
+  onDraftPointChange,
   onOpeningsChange,
   onFootprintPathChange,
   hint,
@@ -60,8 +65,8 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [natural, setNatural] = useState<{ width: number; height: number } | null>(null);
   const [draftFootprint, setDraftFootprint] = useState<RoomEnclosurePlacementPath | null>(null);
-  /** In-progress taps for the current opening span (0–2 points). */
-  const [draftOpeningPoints, setDraftOpeningPoints] = useState<RoomEnclosurePlacementPoint[]>([]);
+  /** Live preview of an opening span while it is being dragged. */
+  const [dragSpan, setDragSpan] = useState<RoomEnclosurePlacementPath | null>(null);
   const downRef = useRef<PointerDown | null>(null);
 
   const isFootprint = mode === 'room_footprint';
@@ -112,13 +117,11 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
     [rect]
   );
 
-  const finishOpeningSpan = (second: RoomEnclosurePlacementPoint) => {
-    if (draftOpeningPoints.length !== 1) return;
-    const first = draftOpeningPoints[0];
-    if (pointDistance(first, second) < MIN_SEGMENT_LENGTH) return;
-    if (openings.length >= MAX_PLACEMENT_OPENINGS) return;
+  const addOpening = (first: RoomEnclosurePlacementPoint, second: RoomEnclosurePlacementPoint) => {
+    if (pointDistance(first, second) < MIN_SEGMENT_LENGTH) return false;
+    if (openings.length >= MAX_PLACEMENT_OPENINGS) return false;
     onOpeningsChange([...openings, { points: [first, second] }]);
-    setDraftOpeningPoints([]);
+    return true;
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
@@ -142,9 +145,10 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
       }
       return;
     }
-    if (!isFootprint && down.moved && draftOpeningPoints.length <= 1) {
+    // A drag draws a whole span, unless a first corner was already tapped.
+    if (down.moved && !draftPoint && openings.length < MAX_PLACEMENT_OPENINGS) {
       const p = toImagePoint(e);
-      if (p) setDraftOpeningPoints([down.point, p]);
+      if (p) setDragSpan({ points: [down.point, p] });
     }
   };
 
@@ -156,6 +160,7 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     setDraftFootprint(null);
+    setDragSpan(null);
     const p = toImagePoint(e) ?? down.point;
 
     if (isFootprint) {
@@ -172,28 +177,18 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
       return;
     }
 
-    if (!isFootprint && down.moved && draftOpeningPoints.length === 2) {
-      const [a, b] = draftOpeningPoints;
-      if (pointDistance(a, b) >= MIN_SEGMENT_LENGTH && openings.length < MAX_PLACEMENT_OPENINGS) {
-        onOpeningsChange([...openings, { points: [a, b] }]);
-      }
-      setDraftOpeningPoints([]);
-      return;
-    }
-
-    if (draftOpeningPoints.length === 0) {
-      if (openings.length < MAX_PLACEMENT_OPENINGS) {
-        setDraftOpeningPoints([p]);
-      }
-      return;
-    }
-    if (draftOpeningPoints.length === 1) {
-      finishOpeningSpan(p);
+    if (draftPoint) {
+      if (addOpening(draftPoint, p)) onDraftPointChange(null);
+    } else if (down.moved) {
+      addOpening(down.point, p);
+    } else if (openings.length < MAX_PLACEMENT_OPENINGS) {
+      onDraftPointChange(p);
     }
   };
 
   const clearActive = () => {
-    setDraftOpeningPoints([]);
+    onDraftPointChange(null);
+    setDragSpan(null);
     setDraftFootprint(null);
     if (isFootprint) {
       onFootprintPathChange(null);
@@ -209,8 +204,8 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
       );
       return;
     }
-    if (draftOpeningPoints.length > 0) {
-      setDraftOpeningPoints([]);
+    if (draftPoint) {
+      onDraftPointChange(null);
       return;
     }
     onOpeningsChange(openings.slice(0, -1));
@@ -220,12 +215,12 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
     ? [draftFootprint ?? footprintPath].filter((x): x is RoomEnclosurePlacementPath => !!x && x.points.length > 0)
     : [
         ...openings,
-        ...(draftOpeningPoints.length > 0 ? [{ points: draftOpeningPoints }] : []),
+        ...(draftPoint ? [{ points: [draftPoint] }] : []),
+        ...(dragSpan ? [dragSpan] : []),
       ];
 
   const footprintComplete = isPlacementPathComplete(footprintPath);
-  const openingInProgress =
-    !isFootprint && (draftOpeningPoints.length === 1 || (draftOpeningPoints.length === 2 && !isOpeningSpanComplete({ points: draftOpeningPoints })));
+  const openingInProgress = !isFootprint && (draftPoint !== null || dragSpan !== null);
   const canAddOpening =
     !isFootprint &&
     !openingInProgress &&
@@ -236,7 +231,7 @@ export const PlacementLineOverlay: React.FC<PlacementLineOverlayProps> = ({
   const hintText =
     isFootprint && footprintPoints.length === 0
       ? hint
-      : !isFootprint && openings.length === 0 && draftOpeningPoints.length === 0
+      : !isFootprint && openings.length === 0 && !openingInProgress
         ? hint
         : openingInProgress
           ? 'Tap the second corner across the opening to finish this span'

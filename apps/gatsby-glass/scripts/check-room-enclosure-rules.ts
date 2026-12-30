@@ -49,6 +49,7 @@ const base: RoomEnclosureForm = {
   door_placement: 'left',
   placement_openings: [],
   placement_path: null,
+  placement_draft_point: null,
   placement_mode: 'opening_span',
   placement_skip_tap: false,
 };
@@ -326,6 +327,7 @@ check('form: open floor with a path is complete', isRoomEnclosureFormComplete({ 
 check('form: unknown condition without a path is incomplete', !isRoomEnclosureFormComplete({ ...base, existing_condition: 'none' }));
 check('form: bounded opening needs no path', isRoomEnclosureFormComplete(base));
 check('form: a half-drawn path blocks even when optional', !isRoomEnclosureFormComplete({ ...base, placement_openings: [{ points: [SPAN_A.points[0]] }] }));
+check('form: a tapped first corner blocks until finished', !isRoomEnclosureFormComplete({ ...base, placement_draft_point: SPAN_A.points[0] }));
 check('form: skip tap allows open floor without path', isRoomEnclosureFormComplete({ ...base, existing_condition: 'open_floor', placement_skip_tap: true }));
 check('opening span: two points is complete', isOpeningSpanComplete(SPAN_A));
 check('form: inspiration mode still needs the path on open floor', !isRoomEnclosureFormComplete({ ...base, mode: 'inspiration', style: null, finish: null, existing_condition: 'open_floor' }));

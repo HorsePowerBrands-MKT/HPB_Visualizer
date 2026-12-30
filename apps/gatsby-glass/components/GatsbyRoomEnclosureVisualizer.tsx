@@ -232,6 +232,7 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
       // A placement path belongs to one photo; a new photo starts clean.
       updateFormField('placement_openings', []);
       updateFormField('placement_path', null);
+      updateFormField('placement_draft_point', null);
       updateFormField('placement_skip_tap', false);
       // Hidden image interpretation that feeds the backend placement rules.
       // Never shown to the consumer; the Room Type selection still wins.
@@ -265,6 +266,7 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
     setMarketingConsent(false);
     updateFormField('placement_openings', []);
     updateFormField('placement_path', null);
+    updateFormField('placement_draft_point', null);
     updateFormField('placement_skip_tap', false);
   };
 
@@ -463,17 +465,20 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
         value={form.style ?? (isInspiration ? FROM_PHOTO : '')}
         onChange={(v) => updateFormField('style', v === FROM_PHOTO ? null : (v as RoomEnclosureStyle))}
       />
-      {form.door_placement && (
-        <PillRow
-          label="Door"
-          options={ROOM_ENCLOSURE_DOOR_PLACEMENT_ORDER.map((id) => ({
+      <PillRow
+        label="Door"
+        options={[
+          ...(isInspiration ? [fromPhotoOption] : []),
+          ...ROOM_ENCLOSURE_DOOR_PLACEMENT_ORDER.map((id) => ({
             value: id,
             label: roomEnclosureDoorPlacements[id].name,
-          }))}
-          value={form.door_placement}
-          onChange={(v) => updateFormField('door_placement', v as RoomEnclosureDoorPlacement)}
-        />
-      )}
+          })),
+        ]}
+        value={form.door_placement ?? (isInspiration ? FROM_PHOTO : '')}
+        onChange={(v) =>
+          updateFormField('door_placement', v === FROM_PHOTO ? null : (v as RoomEnclosureDoorPlacement))
+        }
+      />
       <PillRow
         label="Finish"
         options={[
@@ -497,6 +502,11 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
       mode={form.placement_mode}
       openings={form.placement_openings}
       footprintPath={form.placement_path}
+      draftPoint={form.placement_draft_point}
+      onDraftPointChange={(point) => {
+        updateFormField('placement_skip_tap', false);
+        updateFormField('placement_draft_point', point);
+      }}
       onOpeningsChange={(next) => {
         updateFormField('placement_skip_tap', false);
         updateFormField('placement_openings', next);
@@ -550,6 +560,7 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
               updateFormField('placement_mode', next);
               updateFormField('placement_openings', []);
               updateFormField('placement_path', null);
+              updateFormField('placement_draft_point', null);
             }}
           >
             {form.placement_mode === 'opening_span'
@@ -565,6 +576,7 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
               updateFormField('placement_skip_tap', true);
               updateFormField('placement_openings', []);
               updateFormField('placement_path', null);
+              updateFormField('placement_draft_point', null);
             }}
           >
             Use automatic placement
@@ -620,7 +632,10 @@ export const GatsbyRoomEnclosureVisualizer: React.FC<GatsbyRoomEnclosureVisualiz
         return (
           <ModeSelectionStep
             mode={form.mode}
-            onModeSelect={(mode: RoomEnclosureMode) => updateFormField('mode', mode)}
+            onModeSelect={(mode: RoomEnclosureMode) => {
+              updateFormField('mode', mode);
+              updateFormField('placement_draft_point', null);
+            }}
             onNext={goToNextStep}
             subtitle="How would you like to design your glass room enclosure?"
             configureDescription="Pick a framed, frameless or grid enclosure and your hardware finish"
